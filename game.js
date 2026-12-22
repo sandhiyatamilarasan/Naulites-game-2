@@ -14,6 +14,11 @@ const dispersionSpreadInput = document.querySelector("#dispersion-spread");
 const spreadValue = document.querySelector("#spread-value");
 const dispersionProgressBar = document.querySelector("#dispersion-progress");
 const spectralFeedback = document.querySelector("#spectral-feedback");
+const absorptionState = document.querySelector("#absorption-state");
+const absorptionSampleLines = document.querySelector("#absorption-sample-lines");
+const absorptionCaption = document.querySelector("#absorption-caption");
+const absorptionFeedback = document.querySelector("#absorption-feedback");
+const nextSampleButton = document.querySelector("#next-sample-button");
 const ballastValue = document.querySelector("#ballast-value");
 const ballastLevelDisplay = document.querySelector("#ballast-level");
 const ballastDecrease = document.querySelector("#ballast-decrease");
@@ -21,6 +26,13 @@ const ballastIncrease = document.querySelector("#ballast-increase");
 const chamberButtons = Array.from(document.querySelectorAll(".chamber-toggle"));
 const nodeButtons = Array.from(document.querySelectorAll(".node-toggle"));
 const spectralBandElements = Array.from(document.querySelectorAll(".spectral-band"));
+const elementLockButtons = Array.from(document.querySelectorAll(".element-lock"));
+
+const elementPatterns = [
+  { id: "hydrogen", name: "HYDROGEN", lines: [13, 31, 86] },
+  { id: "helium", name: "HELIUM", lines: [8, 27, 43, 61, 83, 96] },
+  { id: "sodium", name: "SODIUM", lines: [58, 61] },
+];
 
 const interactiveObjects = [
   {
@@ -122,6 +134,10 @@ let ballastSetting = 2;
 let lightEmissionActive = false;
 let dispersionProgress = 0;
 let bandsGenerated = false;
+let absorptionSampleIndex = 0;
+let absorptionResolved = false;
+let lastAttemptedElementId = null;
+let absorptionFeedbackMessage = "The elemental locks are offline.";
 let bandSpread = 55;
 let lastProgressStage = -1;
 let selectedObjectId = null;
@@ -499,6 +515,7 @@ function updateSpectroscopeControls() {
   } else {
     spectralFeedback.textContent = "Nodes connected. Run dispersion to generate four bands.";
   }
+  updateAbsorptionControls();
 }
 
 function updateSpectralBandIndicators() {
@@ -515,6 +532,76 @@ function updateSpectralBandIndicators() {
   });
 }
 
+function addAbsorptionLines(container, linePositions) {
+  linePositions.forEach((position) => {
+    const line = document.createElement("span");
+    line.className = "absorption-line";
+    line.style.setProperty("--line-position", `${position}%`);
+    container.append(line);
+  });
+}
+
+function updateAbsorptionControls() {
+  const sample = elementPatterns[absorptionSampleIndex];
+  absorptionSampleLines.replaceChildren();
+  if (bandsGenerated) {
+    addAbsorptionLines(absorptionSampleLines, sample.lines);
+  }
+  absorptionCaption.textContent = bandsGenerated
+    ? "UNKNOWN SAMPLE · Match its lines to an elemental lock."
+    : "Generate all four light bands to reveal the sample.";
+  absorptionState.textContent = !bandsGenerated
+    ? "LOCKED"
+    : absorptionResolved
+      ? "MATCHED"
+      : "PATTERN READY";
+  absorptionState.classList.toggle("is-ready", bandsGenerated && !absorptionResolved);
+  absorptionState.classList.toggle("is-matched", absorptionResolved);
+  absorptionFeedback.textContent = absorptionFeedbackMessage;
+  absorptionFeedback.classList.toggle("is-failure", absorptionFeedbackMessage.startsWith("Incorrect"));
+  absorptionFeedback.classList.toggle("is-success", absorptionResolved);
+  nextSampleButton.hidden = !absorptionResolved;
+
+  elementLockButtons.forEach((button) => {
+    const isCorrect = absorptionResolved && button.dataset.elementId === sample.id;
+    const isIncorrect =
+      !absorptionResolved &&
+      absorptionFeedbackMessage.startsWith("Incorrect") &&
+      button.dataset.elementId === lastAttemptedElementId;
+    button.disabled = !bandsGenerated || absorptionResolved;
+    button.classList.toggle("is-correct", isCorrect);
+    button.classList.toggle("is-incorrect", isIncorrect);
+  });
+}
+
+function matchElementLock(button) {
+  if (!bandsGenerated || absorptionResolved) {
+    return;
+  }
+
+  const sample = elementPatterns[absorptionSampleIndex];
+  const selectedElement = button.dataset.elementId;
+  lastAttemptedElementId = selectedElement;
+  if (selectedElement !== sample.id) {
+    absorptionFeedbackMessage = "Incorrect lock. Compare the absorption lines and try again.";
+  } else {
+    absorptionResolved = true;
+    absorptionFeedbackMessage = `Correct lock. ${sample.name} absorption pattern confirmed.`;
+  }
+  updateAbsorptionControls();
+}
+
+function advanceAbsorptionSample() {
+  if (!absorptionResolved || !bandsGenerated) {
+    return;
+  }
+  absorptionSampleIndex = (absorptionSampleIndex + 1) % elementPatterns.length;
+  absorptionResolved = false;
+  lastAttemptedElementId = null;
+  absorptionFeedbackMessage = "Compare the line pattern and select an elemental lock.";
+  updateAbsorptionControls();
+}
+
 function updateLightDispersion(deltaTime) {
   if (!lightEmissionActive) {
     return;
@@ -528,6 +615,8 @@ function updateLightDispersion(deltaTime) {
   if (dispersionProgress >= 1) {
     lightEmissionActive = false;
     bandsGenerated = true;
+    absorptionResolved = false;
+    absorptionFeedbackMessage = "Compare the line pattern and select an elemental lock.";
     lastProgressStage = 4;
     updateSpectroscopeControls();
   } else if (stage !== lastProgressStage) {
@@ -546,6 +635,8 @@ function toggleLightDispersion() {
     if (bandsGenerated) {
       dispersionProgress = 0;
       bandsGenerated = false;
+      absorptionResolved = false;
+      absorptionFeedbackMessage = "Waiting for generated light bands.";
     }
     lightEmissionActive = true;
     lastProgressStage = Math.floor(dispersionProgress * 4);
@@ -592,6 +683,8 @@ function toggleSpectroscopeNode(index) {
     lightEmissionActive = false;
     dispersionProgress = 0;
     bandsGenerated = false;
+    absorptionResolved = false;
+    absorptionFeedbackMessage = "The elemental locks are offline.";
     lastProgressStage = -1;
   }
   updateSpectroscopeControls();
@@ -749,6 +842,14 @@ nodeButtons.forEach((button) => {
 });
 lightRunButton.addEventListener("click", toggleLightDispersion);
 dispersionSpreadInput.addEventListener("input", updateBandSpread);
+elementLockButtons.forEach((button) => {
+  const element = elementPatterns.find((pattern) => pattern.id === button.dataset.elementId);
+  if (element) {
+    addAbsorptionLines(button.querySelector(".element-pattern"), element.lines);
+  }
+  button.addEventListener("click", () => matchElementLock(button));
+});
+nextSampleButton.addEventListener("click", advanceAbsorptionSample);
 window.addEventListener("resize", resizeCanvas);
 updateEquipmentControls();
 resizeCanvas();

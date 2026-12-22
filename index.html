@@ -89,6 +89,37 @@
               </div>
             </div>
             <p class="spectral-feedback" id="spectral-feedback" aria-live="polite">Connect both nodes to generate light bands.</p>
+            <section class="absorption-controls" aria-labelledby="absorption-heading">
+              <div class="absorption-heading">
+                <span id="absorption-heading">ABSORPTION LINE ANALYSIS</span>
+                <span class="absorption-state" id="absorption-state">LOCKED</span>
+              </div>
+              <p class="absorption-instructions">Compare the unknown dark-line fingerprint with the elemental lock patterns.</p>
+              <div class="absorption-spectrum" aria-label="Unknown sample absorption pattern">
+                <div class="spectrum-gradient" aria-hidden="true"></div>
+                <div class="absorption-line-markers" id="absorption-sample-lines" aria-hidden="true"></div>
+              </div>
+              <p class="absorption-caption" id="absorption-caption">Generate all four light bands to reveal the sample.</p>
+              <div class="element-locks" role="group" aria-label="Elemental locks">
+                <button class="element-lock" type="button" data-element-id="hydrogen" disabled>
+                  <span class="element-lock-name">HYDROGEN</span>
+                  <span class="element-pattern" aria-hidden="true"></span>
+                  <span class="element-line-count">3 LINES</span>
+                </button>
+                <button class="element-lock" type="button" data-element-id="helium" disabled>
+                  <span class="element-lock-name">HELIUM</span>
+                  <span class="element-pattern" aria-hidden="true"></span>
+                  <span class="element-line-count">6 LINES</span>
+                </button>
+                <button class="element-lock" type="button" data-element-id="sodium" disabled>
+                  <span class="element-lock-name">SODIUM</span>
+                  <span class="element-pattern" aria-hidden="true"></span>
+                  <span class="element-line-count">2 LINES</span>
+                </button>
+              </div>
+              <p class="absorption-feedback" id="absorption-feedback" aria-live="polite">The elemental locks are offline.</p>
+              <button class="next-sample-button" id="next-sample-button" type="button" hidden>ANALYZE NEXT SAMPLE</button>
+            </section>
           </section>
 
           <div class="chamber-controls" aria-label="Sample chambers">
