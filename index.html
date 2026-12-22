@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#04151f">
+    <title>Nautiles Spectroscope</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="game.js" defer></script>
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="game-header">
+        <p class="eyebrow">ABYSSAL OBSERVATORY</p>
+        <h1>Nautiles Spectroscope</h1>
+        <p class="tagline">A quiet window into the deep.</p>
+      </header>
+
+      <section class="viewport" aria-label="Underwater game scene">
+        <canvas id="game-canvas" aria-label="A tranquil abyssal seascape">
+          Your browser does not support the HTML canvas.
+        </canvas>
+        <div class="depth-marker" aria-hidden="true">
+          <span class="depth-dot"></span>
+          <span>THE ABYSS</span>
+        </div>
+      </section>
+
+      <footer class="game-footer">
+        <span>FIELD NOTES <span class="footer-divider">/</span> 01</span>
+        <span class="signal"><span class="signal-dot"></span> SIGNAL STABLE</span>
+      </footer>
+    </main>
+  </body>
+</html>
