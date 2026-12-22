@@ -4,6 +4,12 @@ const viewport = document.querySelector(".viewport");
 const objectName = document.querySelector("#object-name");
 const objectDescription = document.querySelector("#object-description");
 const interactionFeedback = document.querySelector("#interaction-feedback");
+const roomStateIndicator = document.querySelector("#room-state-indicator");
+const roomStateDisplay = document.querySelector("#room-state-display");
+const roomFrictionControls = document.querySelector(".room-friction-controls");
+const roomFrictionStatus = document.querySelector("#room-friction-status");
+const roomFrictionDescription = document.querySelector("#room-friction-description");
+const roomFrictionToggle = document.querySelector("#room-friction-toggle");
 const equipmentPanel = document.querySelector("#equipment-panel");
 const equipmentStatus = document.querySelector("#equipment-status");
 const equipmentClose = document.querySelector("#equipment-close");
@@ -146,6 +152,7 @@ let hoveredObjectId = null;
 let equipmentOpen = false;
 let collisionFeedbackTime = 0;
 let collisionObjectId = null;
+let roomFrictionMode = "high-friction";
 let viewportWidth = 0;
 let viewportHeight = 0;
 let previousFrameTime = 0;
@@ -196,10 +203,24 @@ function updateMovement(deltaTime) {
   const ballastDrift = (ballastSetting - 2) * movementSpeed * 0.1;
   const targetVelocityY =
     ((vertical / directionLength) * movementSpeed + ballastDrift) / viewportHeight;
-  const response = 1 - Math.exp(-10 * deltaTime);
-
-  submersible.velocityX += (targetVelocityX - submersible.velocityX) * response;
-  submersible.velocityY += (targetVelocityY - submersible.velocityY) * response;
+  if (roomFrictionMode === "high-friction") {
+    const response = 1 - Math.exp(-18 * deltaTime);
+    submersible.velocityX += (targetVelocityX - submersible.velocityX) * response;
+    submersible.velocityY += (targetVelocityY - submersible.velocityY) * response;
+  } else {
+    const acceleration = movementSpeed * 2.4 * deltaTime;
+    submersible.velocityX += (horizontal / directionLength) * acceleration / viewportWidth;
+    submersible.velocityY +=
+      ((vertical / directionLength) * acceleration + ballastDrift * deltaTime) / viewportHeight;
+    const velocityXInPixels = submersible.velocityX * viewportWidth;
+    const velocityYInPixels = submersible.velocityY * viewportHeight;
+    const speed = Math.hypot(velocityXInPixels, velocityYInPixels);
+    if (speed > movementSpeed) {
+      const speedScale = movementSpeed / speed;
+      submersible.velocityX *= speedScale;
+      submersible.velocityY *= speedScale;
+    }
+  }
   const playerRadius = Math.min(viewportWidth, viewportHeight) * 0.035;
   const nextX = submersible.x + submersible.velocityX * deltaTime;
   const horizontalCollision = findSolidCollision(nextX, submersible.y, playerRadius);
@@ -541,6 +562,31 @@ function updateEquipmentControls() {
   equipmentStatus.textContent =
     `Ballast ${ballastLabels[ballastSetting].toLowerCase()} · ${activeCount} chamber${activeCount === 1 ? "" : "s"} active`;
   updateSpectroscopeControls();
+}
+
+function updateRoomFrictionControls() {
+  const isZeroFriction = roomFrictionMode === "zero-friction";
+  roomStateIndicator.classList.toggle("is-high-friction", !isZeroFriction);
+  roomStateIndicator.classList.toggle("is-zero-friction", isZeroFriction);
+  roomStateDisplay.textContent = isZeroFriction
+    ? "ZERO FRICTION · GLIDING"
+    : "HIGH FRICTION · QUICK BRAKING";
+  roomFrictionControls.classList.toggle("is-zero-friction", isZeroFriction);
+  roomFrictionStatus.textContent = isZeroFriction ? "ZERO FRICTION" : "HIGH FRICTION";
+  roomFrictionDescription.textContent = isZeroFriction
+    ? "Momentum persists when thrust stops; steer to change direction."
+    : "Strong drag quickly slows the submersible when thrust stops.";
+  roomFrictionToggle.textContent = isZeroFriction
+    ? "SWITCH TO HIGH FRICTION"
+    : "SWITCH TO ZERO FRICTION";
+  roomFrictionToggle.setAttribute("aria-pressed", String(isZeroFriction));
+}
+
+function toggleRoomFriction() {
+  roomFrictionMode = roomFrictionMode === "high-friction" ? "zero-friction" : "high-friction";
+  updateRoomFrictionControls();
+  drawScene();
+  requestGameLoop();
 }
 
 function updateSpectroscopeControls() {
@@ -907,6 +953,7 @@ equipmentClose.addEventListener("click", () => {
   closeEquipmentPanel();
   drawScene();
 });
+roomFrictionToggle.addEventListener("click", toggleRoomFriction);
 ballastDecrease.addEventListener("click", () => changeBallast(-1));
 ballastIncrease.addEventListener("click", () => changeBallast(1));
 chamberButtons.forEach((button) => {
@@ -926,6 +973,7 @@ elementLockButtons.forEach((button) => {
 });
 nextSampleButton.addEventListener("click", advanceAbsorptionSample);
 window.addEventListener("resize", resizeCanvas);
+updateRoomFrictionControls();
 updateEquipmentControls();
 resizeCanvas();
 

@@ -127,6 +127,68 @@ h1 {
   pointer-events: none;
 }
 
+.room-state-indicator {
+  position: absolute;
+  z-index: 1;
+  top: 18px;
+  right: 18px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 5px 8px;
+  min-width: 154px;
+  padding: 9px 11px;
+  border: 1px solid rgb(130 222 201 / 38%);
+  border-radius: 5px;
+  background: rgb(3 17 28 / 86%);
+  box-shadow: 0 8px 26px rgb(0 0 0 / 18%);
+  pointer-events: none;
+}
+
+.room-state-dot {
+  grid-row: span 2;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8dffe5;
+  box-shadow: 0 0 9px rgb(92 255 220 / 70%);
+}
+
+.room-state-label,
+.room-state-indicator strong,
+.room-friction-heading,
+.room-friction-toggle {
+  font-family: "DM Mono", monospace;
+  letter-spacing: 0.08em;
+}
+
+.room-state-label {
+  color: #78999b;
+  font-size: 7px;
+}
+
+.room-state-indicator strong {
+  color: #b6ffe9;
+  font-size: 7px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.room-state-indicator.is-zero-friction {
+  border-color: rgb(113 198 255 / 54%);
+  background: rgb(5 19 39 / 90%);
+  box-shadow: 0 0 20px rgb(85 160 255 / 17%);
+}
+
+.room-state-indicator.is-zero-friction .room-state-dot {
+  background: #83bfff;
+  box-shadow: 0 0 10px rgb(93 165 255 / 85%);
+}
+
+.room-state-indicator.is-zero-friction strong {
+  color: #b7d7ff;
+}
+
 .equipment-panel[hidden] {
   display: none;
 }
@@ -165,6 +227,70 @@ h1 {
   font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.02em;
+}
+
+.room-friction-controls {
+  display: grid;
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid rgb(117 185 190 / 22%);
+  border-radius: 5px;
+  background: rgb(5 26 38 / 74%);
+}
+
+.room-friction-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #8eadaf;
+  font-size: 8px;
+}
+
+#room-friction-status {
+  color: #8dffe5;
+  font-size: 7px;
+}
+
+.room-friction-controls.is-zero-friction #room-friction-status {
+  color: #9dc9ff;
+}
+
+.room-friction-description {
+  margin: 0;
+  color: #829fa3;
+  font-family: "DM Mono", monospace;
+  font-size: 7px;
+  line-height: 1.45;
+}
+
+.room-friction-toggle {
+  min-height: 30px;
+  border: 1px solid rgb(112 222 209 / 42%);
+  border-radius: 4px;
+  color: #d7fff4;
+  background: rgb(12 57 66 / 92%);
+  font-size: 7px;
+  cursor: pointer;
+}
+
+.room-friction-controls.is-zero-friction .room-friction-toggle {
+  border-color: rgb(126 181 255 / 56%);
+  color: #d8e9ff;
+  background: rgb(19 47 82 / 92%);
+}
+
+.room-friction-toggle:hover {
+  border-color: #9cffe9;
+}
+
+.room-friction-controls.is-zero-friction .room-friction-toggle:hover {
+  border-color: #b5d4ff;
+}
+
+.room-friction-toggle:focus-visible {
+  outline: 2px solid #78e1d0;
+  outline-offset: 2px;
 }
 
 .panel-close,
@@ -898,6 +1024,19 @@ h1 {
   .depth-marker {
     right: 14px;
     bottom: 14px;
+  }
+
+  .room-state-indicator {
+    top: auto;
+    right: 12px;
+    bottom: 92px;
+    min-width: 0;
+    padding: 7px 8px;
+  }
+
+  .room-state-label,
+  .room-state-indicator strong {
+    font-size: 6px;
   }
 
   .object-readout {
