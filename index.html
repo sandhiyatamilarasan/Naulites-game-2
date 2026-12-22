@@ -54,6 +54,43 @@
             <p class="dispersion-status" id="dispersion-status" aria-live="polite">Activate both nodes to connect the light path.</p>
           </section>
 
+          <section class="light-dispersion-controls" aria-label="Light band generation">
+            <div class="light-control-heading">
+              <span>DISPERSION CONTROL</span>
+              <span class="light-source-indicator" id="light-source-indicator">SOURCE IDLE</span>
+            </div>
+            <button class="light-run-button" id="light-run-button" type="button" disabled>RUN DISPERSION</button>
+            <label class="spread-label" for="dispersion-spread">
+              <span>BAND SPREAD</span>
+              <output id="spread-value" for="dispersion-spread">55%</output>
+            </label>
+            <input id="dispersion-spread" type="range" min="25" max="100" value="55" aria-label="Light band spread">
+            <progress class="dispersion-progress" id="dispersion-progress" max="1" value="0" aria-label="Light dispersion progress"></progress>
+            <div class="spectral-bands" role="group" aria-label="Generated light bands">
+              <div class="spectral-band band-violet" data-band-index="0">
+                <span class="band-color" aria-hidden="true"></span>
+                <span class="band-name">VIOLET</span>
+                <span class="band-state">READY</span>
+              </div>
+              <div class="spectral-band band-blue" data-band-index="1">
+                <span class="band-color" aria-hidden="true"></span>
+                <span class="band-name">BLUE</span>
+                <span class="band-state">READY</span>
+              </div>
+              <div class="spectral-band band-green" data-band-index="2">
+                <span class="band-color" aria-hidden="true"></span>
+                <span class="band-name">GREEN</span>
+                <span class="band-state">READY</span>
+              </div>
+              <div class="spectral-band band-red" data-band-index="3">
+                <span class="band-color" aria-hidden="true"></span>
+                <span class="band-name">RED</span>
+                <span class="band-state">READY</span>
+              </div>
+            </div>
+            <p class="spectral-feedback" id="spectral-feedback" aria-live="polite">Connect both nodes to generate light bands.</p>
+          </section>
+
           <div class="chamber-controls" aria-label="Sample chambers">
             <button class="chamber-toggle" type="button" data-chamber-index="0" aria-pressed="false">
               <span class="chamber-name">CHAMBER A</span>

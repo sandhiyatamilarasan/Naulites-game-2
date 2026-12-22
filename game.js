@@ -8,12 +8,19 @@ const equipmentStatus = document.querySelector("#equipment-status");
 const equipmentClose = document.querySelector("#equipment-close");
 const nodeLinkStatus = document.querySelector("#node-link-status");
 const dispersionStatus = document.querySelector("#dispersion-status");
+const lightRunButton = document.querySelector("#light-run-button");
+const lightSourceIndicator = document.querySelector("#light-source-indicator");
+const dispersionSpreadInput = document.querySelector("#dispersion-spread");
+const spreadValue = document.querySelector("#spread-value");
+const dispersionProgressBar = document.querySelector("#dispersion-progress");
+const spectralFeedback = document.querySelector("#spectral-feedback");
 const ballastValue = document.querySelector("#ballast-value");
 const ballastLevelDisplay = document.querySelector("#ballast-level");
 const ballastDecrease = document.querySelector("#ballast-decrease");
 const ballastIncrease = document.querySelector("#ballast-increase");
 const chamberButtons = Array.from(document.querySelectorAll(".chamber-toggle"));
 const nodeButtons = Array.from(document.querySelectorAll(".node-toggle"));
+const spectralBandElements = Array.from(document.querySelectorAll(".spectral-band"));
 
 const interactiveObjects = [
   {
@@ -112,6 +119,11 @@ const submersible = { x: 0.5, y: 0.46, velocityX: 0, velocityY: 0, angle: 0 };
 const chamberActive = [false, false];
 const spectroscopeNodes = [false, false];
 let ballastSetting = 2;
+let lightEmissionActive = false;
+let dispersionProgress = 0;
+let bandsGenerated = false;
+let bandSpread = 55;
+let lastProgressStage = -1;
 let selectedObjectId = null;
 let hoveredObjectId = null;
 let equipmentOpen = false;
@@ -201,13 +213,14 @@ function gameLoop(timestamp) {
   if (viewportWidth > 0 && viewportHeight > 0) {
     updateMovement(deltaTime);
     updateEquipmentRange();
+    updateLightDispersion(deltaTime);
     drawScene();
   }
 
   if (pressedKeys.size || Math.hypot(
     submersible.velocityX * viewportWidth,
     submersible.velocityY * viewportHeight
-  ) > 0.8) {
+  ) > 0.8 || lightEmissionActive) {
     requestGameLoop();
   } else {
     submersible.velocityX = 0;
@@ -441,11 +454,12 @@ function updateEquipmentControls() {
 
 function updateSpectroscopeControls() {
   const activeCount = spectroscopeNodes.filter(Boolean).length;
+  const connected = activeCount === 2;
   nodeLinkStatus.textContent = activeCount === 2 ? "CONNECTED" : activeCount === 1 ? "PARTIAL" : "OFFLINE";
-  nodeLinkStatus.classList.toggle("is-connected", activeCount === 2);
+  nodeLinkStatus.classList.toggle("is-connected", connected);
   dispersionStatus.textContent =
-    activeCount === 2
-      ? "LIGHT PATH CONNECTED · DISPERSION ACTIVE"
+    connected
+      ? "LIGHT PATH CONNECTED · READY"
       : activeCount === 1
         ? "ONE NODE ACTIVE · WAITING FOR LINK"
         : "ACTIVATE BOTH NODES TO CONNECT THE LIGHT PATH";
@@ -455,6 +469,98 @@ function updateSpectroscopeControls() {
     button.classList.toggle("is-active", spectroscopeNodes[index]);
     button.querySelector(".node-state").textContent = spectroscopeNodes[index] ? "ACTIVE" : "IDLE";
   });
+
+  lightRunButton.disabled = !connected;
+  lightRunButton.textContent = lightEmissionActive
+    ? "PAUSE DISPERSION"
+    : dispersionProgress > 0 && !bandsGenerated
+      ? "RESUME DISPERSION"
+      : bandsGenerated
+        ? "RUN AGAIN"
+        : "RUN DISPERSION";
+  lightSourceIndicator.textContent = lightEmissionActive
+    ? "SOURCE ACTIVE"
+    : dispersionProgress > 0 && !bandsGenerated
+      ? "SOURCE PAUSED"
+      : "SOURCE IDLE";
+  lightSourceIndicator.classList.toggle("is-running", lightEmissionActive);
+  dispersionProgressBar.value = dispersionProgress;
+  updateSpectralBandIndicators();
+
+  if (!connected) {
+    spectralFeedback.textContent = "Connect both nodes to generate light bands.";
+  } else if (lightEmissionActive) {
+    const stage = Math.min(4, Math.floor(dispersionProgress * 4));
+    spectralFeedback.textContent = `Light travelling through the nodes · ${stage}/4 bands emerging.`;
+  } else if (bandsGenerated) {
+    spectralFeedback.textContent = "Four light bands generated successfully.";
+  } else if (dispersionProgress > 0) {
+    spectralFeedback.textContent = `Dispersion paused at ${Math.floor(dispersionProgress * 100)}%. Resume to finish.`;
+  } else {
+    spectralFeedback.textContent = "Nodes connected. Run dispersion to generate four bands.";
+  }
+}
+
+function updateSpectralBandIndicators() {
+  spectralBandElements.forEach((element, index) => {
+    const threshold = 0.52 + index * 0.1;
+    const isLit = !bandsGenerated && dispersionProgress >= threshold;
+    element.classList.toggle("is-lit", isLit);
+    element.classList.toggle("is-detected", bandsGenerated);
+    element.querySelector(".band-state").textContent = bandsGenerated
+      ? "DETECTED"
+      : isLit
+        ? "LIT"
+        : "READY";
+  });
+}
+
+function updateLightDispersion(deltaTime) {
+  if (!lightEmissionActive) {
+    return;
+  }
+
+  dispersionProgress = Math.min(1, dispersionProgress + deltaTime / 2.2);
+  dispersionProgressBar.value = dispersionProgress;
+  updateSpectralBandIndicators();
+
+  const stage = Math.min(4, Math.floor(dispersionProgress * 4));
+  if (dispersionProgress >= 1) {
+    lightEmissionActive = false;
+    bandsGenerated = true;
+    lastProgressStage = 4;
+    updateSpectroscopeControls();
+  } else if (stage !== lastProgressStage) {
+    lastProgressStage = stage;
+    updateSpectroscopeControls();
+  }
+}
+
+function toggleLightDispersion() {
+  if (!spectroscopeNodes.every(Boolean)) {
+    return;
+  }
+  if (lightEmissionActive) {
+    lightEmissionActive = false;
+  } else {
+    if (bandsGenerated) {
+      dispersionProgress = 0;
+      bandsGenerated = false;
+    }
+    lightEmissionActive = true;
+    lastProgressStage = Math.floor(dispersionProgress * 4);
+  }
+  updateSpectroscopeControls();
+  drawScene();
+  if (lightEmissionActive) {
+    requestGameLoop();
+  }
+}
+
+function updateBandSpread() {
+  bandSpread = Number(dispersionSpreadInput.value);
+  spreadValue.textContent = `${bandSpread}%`;
+  drawScene();
 }
 
 function updateSpectroscopeNodeReadout(object) {
@@ -463,7 +569,11 @@ function updateSpectroscopeNodeReadout(object) {
   const connected = spectroscopeNodes.every(Boolean);
   const name = `SPECTROSCOPE NODE ${letter} ${active ? "ACTIVE" : "IDLE"}`;
   const description = connected
-    ? "Both nodes are linked; the dispersion path is active."
+    ? bandsGenerated
+      ? "Both nodes are linked and the light bands have been generated."
+      : lightEmissionActive
+        ? "Both nodes are linked and a light beam is travelling through them."
+        : "Both nodes are linked; the light source is ready."
     : active
       ? "Node active. Activate the other node to connect the light path."
       : "Node idle. Activate both nodes to enable light dispersion.";
@@ -478,6 +588,12 @@ function toggleSpectroscopeNode(index) {
     return;
   }
   spectroscopeNodes[index] = !spectroscopeNodes[index];
+  if (!spectroscopeNodes.every(Boolean)) {
+    lightEmissionActive = false;
+    dispersionProgress = 0;
+    bandsGenerated = false;
+    lastProgressStage = -1;
+  }
   updateSpectroscopeControls();
   drawScene();
 }
@@ -631,6 +747,8 @@ chamberButtons.forEach((button) => {
 nodeButtons.forEach((button) => {
   button.addEventListener("click", () => toggleSpectroscopeNode(Number(button.dataset.nodeIndex)));
 });
+lightRunButton.addEventListener("click", toggleLightDispersion);
+dispersionSpreadInput.addEventListener("input", updateBandSpread);
 window.addEventListener("resize", resizeCanvas);
 updateEquipmentControls();
 resizeCanvas();
@@ -1146,6 +1264,19 @@ function drawSpectroscopeLink(size) {
     context.shadowBlur = size * 0.32;
     context.stroke();
   }
+
+  if (lightEmissionActive) {
+    const progress = dispersionProgress;
+    const pulseX = -nodeOffset + nodeOffset * 2 * progress;
+    const pulseGlow = context.createRadialGradient(pulseX, nodeY, 0, pulseX, nodeY, size * 0.2);
+    pulseGlow.addColorStop(0, "rgba(242, 255, 248, 1)");
+    pulseGlow.addColorStop(0.25, "rgba(103, 255, 229, 0.95)");
+    pulseGlow.addColorStop(1, "rgba(84, 224, 255, 0)");
+    context.fillStyle = pulseGlow;
+    context.beginPath();
+    context.arc(pulseX, nodeY, size * 0.2, 0, Math.PI * 2);
+    context.fill();
+  }
   context.restore();
 }
 
@@ -1191,23 +1322,48 @@ function drawSpectralDispersion(size) {
   }
 
   const rays = [
-    { x: 1.42, y: -0.62, color: "rgba(102, 235, 255, 0.88)" },
-    { x: 1.5, y: -0.28, color: "rgba(120, 255, 218, 0.92)" },
-    { x: 1.52, y: 0.08, color: "rgba(219, 255, 146, 0.82)" },
-    { x: 1.4, y: 0.42, color: "rgba(207, 151, 255, 0.78)" },
+    { angle: -0.62, color: "195, 139, 255" },
+    { angle: -0.24, color: "107, 191, 255" },
+    { angle: 0.16, color: "117, 255, 176" },
+    { angle: 0.55, color: "255, 139, 115" },
   ];
+  const generating = lightEmissionActive || dispersionProgress > 0 || bandsGenerated;
+  const travel = bandsGenerated
+    ? 1
+    : generating
+      ? Math.max(0.04, Math.min(1, (dispersionProgress - 0.22) / 0.78))
+      : 1;
+  const intensity = generating ? 0.3 + travel * 0.68 : 0.2;
+  const spread = 0.7 + (bandSpread / 100) * 0.65;
+  const startX = size * 0.16;
+  const startY = -size * 0.1;
 
   context.save();
   context.globalCompositeOperation = "screen";
-  context.lineWidth = Math.max(1, size * 0.022);
-  context.shadowBlur = size * 0.2;
+  context.lineWidth = Math.max(1, size * (bandsGenerated ? 0.028 : 0.02));
+  context.shadowBlur = bandsGenerated ? size * 0.25 : size * 0.12;
   rays.forEach((ray) => {
+    const endX = startX + size * (0.82 + (bandSpread / 100) * 0.42) * travel;
+    const endY = startY + size * ray.angle * spread * travel;
+    const color = `rgba(${ray.color}, ${intensity})`;
     context.beginPath();
-    context.moveTo(size * 0.16, -size * 0.1);
-    context.lineTo(size * ray.x, size * ray.y);
-    context.strokeStyle = ray.color;
-    context.shadowColor = ray.color;
+    context.moveTo(startX, startY);
+    context.lineTo(endX, endY);
+    context.strokeStyle = color;
+    context.shadowColor = color;
     context.stroke();
+
+    if (generating && travel > 0.08) {
+      const particleRadius = size * 0.045;
+      const particleX = startX + (endX - startX) * 0.94;
+      const particleY = startY + (endY - startY) * 0.94;
+      context.beginPath();
+      context.arc(particleX, particleY, particleRadius, 0, Math.PI * 2);
+      context.fillStyle = `rgba(${ray.color}, ${Math.min(1, intensity + 0.15)})`;
+      context.shadowColor = color;
+      context.shadowBlur = size * 0.22;
+      context.fill();
+    }
   });
   context.restore();
 }
