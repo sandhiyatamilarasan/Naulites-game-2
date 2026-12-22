@@ -127,6 +127,18 @@ h1 {
   pointer-events: none;
 }
 
+.interaction-feedback.is-danger {
+  border-color: rgb(255 104 94 / 82%);
+  color: #ffe0d1;
+  background: rgb(48 19 24 / 94%);
+  box-shadow: 0 0 22px rgb(255 83 77 / 35%);
+}
+
+.viewport.depth-warning {
+  border-color: rgb(255 104 94 / 78%);
+  box-shadow: 0 0 26px rgb(255 76 72 / 28%), 0 24px 80px rgb(0 0 0 / 35%);
+}
+
 .room-state-indicator {
   position: absolute;
   z-index: 1;
@@ -194,6 +206,81 @@ h1 {
 
 .room-state-indicator.is-zero-friction strong {
   color: #b7d7ff;
+}
+
+.depth-hazard-indicator[hidden] {
+  display: none;
+}
+
+.depth-hazard-indicator {
+  position: absolute;
+  z-index: 1;
+  top: 100px;
+  right: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(250px, calc(100% - 36px));
+  padding: 8px 10px;
+  border: 1px solid rgb(255 165 111 / 46%);
+  border-radius: 5px;
+  color: #f9d4b8;
+  background: rgb(30 19 25 / 88%);
+  box-shadow: 0 0 18px rgb(255 113 89 / 12%);
+  pointer-events: none;
+}
+
+.depth-hazard-icon {
+  display: grid;
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+  place-items: center;
+  border: 1px solid #ffab79;
+  border-radius: 50%;
+  color: #ffd2ad;
+  font-family: "DM Mono", monospace;
+  font-size: 10px;
+  box-shadow: 0 0 9px rgb(255 125 82 / 34%);
+}
+
+.depth-hazard-indicator > span:last-child {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.depth-hazard-indicator strong,
+.depth-hazard-indicator small {
+  font-family: "DM Mono", monospace;
+  letter-spacing: 0.06em;
+}
+
+.depth-hazard-indicator strong {
+  color: #ffd0ad;
+  font-size: 7px;
+  font-weight: 500;
+}
+
+.depth-hazard-indicator small {
+  color: #c99e8e;
+  font-size: 6px;
+}
+
+.depth-hazard-indicator.is-near {
+  border-color: rgb(255 99 87 / 82%);
+  background: rgb(48 18 24 / 94%);
+  box-shadow: 0 0 18px rgb(255 67 67 / 24%);
+}
+
+.depth-hazard-indicator.is-near .depth-hazard-icon {
+  color: #fff0e8;
+  background: rgb(174 45 45 / 46%);
+  box-shadow: 0 0 12px rgb(255 73 73 / 58%);
+}
+
+.depth-hazard-indicator.is-near small {
+  color: #ffb59e;
 }
 
 .equipment-panel[hidden] {
@@ -1261,6 +1348,14 @@ h1 {
     right: 12px;
     bottom: 92px;
     min-width: 0;
+    padding: 7px 8px;
+  }
+
+  .depth-hazard-indicator {
+    top: auto;
+    right: 12px;
+    bottom: 150px;
+    max-width: calc(100% - 24px);
     padding: 7px 8px;
   }
 

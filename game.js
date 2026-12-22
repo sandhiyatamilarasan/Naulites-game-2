@@ -14,6 +14,8 @@ const levelTwoObjectiveCount = document.querySelector("#level-two-objective-coun
 const levelTwoObjectiveProgress = document.querySelector("#level-two-objective-progress");
 const levelTwoObjectiveItems = Array.from(document.querySelectorAll("[data-level-two-objective]"));
 const levelTwoCompletion = document.querySelector("#level-two-completion");
+const depthHazardIndicator = document.querySelector("#depth-hazard-indicator");
+const depthHazardStatus = document.querySelector("#depth-hazard-status");
 const roomStateIndicator = document.querySelector("#room-state-indicator");
 const roomStateDisplay = document.querySelector("#room-state-display");
 const roomFrictionControls = document.querySelector(".room-friction-controls");
@@ -159,6 +161,33 @@ const interactiveObjects = [
   },
 ];
 
+const depthHazards = [
+  {
+    id: "pressure-front",
+    label: "PRESSURE FRONT",
+    x: 0.28,
+    y: 0.31,
+    radiusX: 0.1,
+    radiusY: 0.09,
+    travelX: 0.14,
+    travelY: 0.05,
+    speed: 0.62,
+    phase: 0.35,
+  },
+  {
+    id: "abyssal-shear",
+    label: "ABYSSAL SHEAR",
+    x: 0.62,
+    y: 0.77,
+    radiusX: 0.105,
+    radiusY: 0.09,
+    travelX: 0.15,
+    travelY: 0.04,
+    speed: 0.48,
+    phase: 2.1,
+  },
+];
+
 const movementCodes = new Set([
   "ArrowUp",
   "ArrowDown",
@@ -188,6 +217,9 @@ let hoveredObjectId = null;
 let equipmentOpen = false;
 let collisionFeedbackTime = 0;
 let collisionObjectId = null;
+let collisionHazardId = null;
+let depthHazardTime = 0;
+let depthHazardCooldown = 0;
 let roomFrictionMode = "high-friction";
 let levelComplete = false;
 let currentLevel = 1;
@@ -215,6 +247,7 @@ function drawScene() {
   drawKelp(width, height);
   drawBubbles(width, height);
   drawPlankton(width, height);
+  drawDepthHazards(width, height);
   drawVignette(width, height);
   drawEquipment(width, height);
   drawObjectMarkers(width, height);
@@ -296,6 +329,19 @@ function updateMovement(deltaTime) {
     submersible.velocityY = 0;
   }
 
+  if (currentLevel === 2 && depthHazardCooldown <= 0) {
+    const hazardCollision = findDepthHazardCollision(
+      submersible.x,
+      submersible.y,
+      playerRadius,
+    );
+    if (hazardCollision) {
+      correctDepthHazardCollision(hazardCollision, playerRadius);
+      depthHazardCooldown = 0.9;
+      showDepthHazardCollision(hazardCollision.hazard);
+    }
+  }
+
   const pixelVelocityX = submersible.velocityX * viewportWidth;
   const pixelVelocityY = submersible.velocityY * viewportHeight;
   if (Math.hypot(pixelVelocityX, pixelVelocityY) > 8) {
@@ -344,6 +390,9 @@ function findSolidCollision(x, y, playerRadius) {
 }
 
 function showCollisionFeedback(object) {
+  collisionHazardId = null;
+  interactionFeedback.classList.remove("is-danger");
+  viewport.classList.remove("depth-warning");
   collisionObjectId = object.id;
   collisionFeedbackTime = 0.8;
   const message = `HULL CONTACT · ${object.name.toUpperCase()}`;
@@ -351,6 +400,92 @@ function showCollisionFeedback(object) {
     interactionFeedback.textContent = message;
   }
   interactionFeedback.hidden = false;
+}
+
+function getDepthHazardPosition(hazard) {
+  const phase = depthHazardTime * hazard.speed + hazard.phase;
+  return {
+    x: hazard.x + Math.sin(phase) * hazard.travelX,
+    y: hazard.y + Math.cos(phase * 0.72) * hazard.travelY,
+  };
+}
+
+function findDepthHazardCollision(x, y, playerRadius) {
+  for (const hazard of depthHazards) {
+    const position = getDepthHazardPosition(hazard);
+    const radiusX = hazard.radiusX * viewportWidth + playerRadius * 1.2;
+    const radiusY = hazard.radiusY * viewportHeight + playerRadius * 1.2;
+    const deltaX = (x - position.x) * viewportWidth;
+    const deltaY = (y - position.y) * viewportHeight;
+    if ((deltaX / radiusX) ** 2 + (deltaY / radiusY) ** 2 <= 1) {
+      return { hazard, position, radiusX, radiusY, deltaX, deltaY };
+    }
+  }
+  return null;
+}
+
+function correctDepthHazardCollision(collision, playerRadius) {
+  let normalizedX = collision.deltaX / collision.radiusX;
+  let normalizedY = collision.deltaY / collision.radiusY;
+  let distance = Math.hypot(normalizedX, normalizedY);
+  if (distance < 0.001) {
+    const angle = depthHazardTime + collision.hazard.phase;
+    normalizedX = Math.cos(angle);
+    normalizedY = Math.sin(angle);
+    distance = 1;
+  }
+
+  const safeDistance = 1.12 / distance;
+  submersible.x = collision.position.x +
+    (normalizedX * safeDistance * collision.radiusX) / viewportWidth;
+  submersible.y = collision.position.y +
+    (normalizedY * safeDistance * collision.radiusY) / viewportHeight;
+  const marginX = playerRadius / viewportWidth;
+  const marginY = playerRadius / viewportHeight;
+  submersible.x = Math.max(marginX, Math.min(1 - marginX, submersible.x));
+  submersible.y = Math.max(marginY, Math.min(1 - marginY, submersible.y));
+  submersible.velocityX = 0;
+  submersible.velocityY = 0;
+}
+
+function showDepthHazardCollision(hazard) {
+  collisionObjectId = null;
+  collisionHazardId = hazard.id;
+  collisionFeedbackTime = 1.15;
+  interactionFeedback.textContent = `CRUSHING DEPTH · ${hazard.label} CONTACT · COURSE CORRECTED`;
+  interactionFeedback.classList.add("is-danger");
+  interactionFeedback.hidden = false;
+  viewport.classList.add("depth-warning");
+}
+
+function updateDepthHazards(deltaTime) {
+  if (currentLevel !== 2) {
+    return;
+  }
+  depthHazardTime += deltaTime;
+  depthHazardCooldown = Math.max(0, depthHazardCooldown - deltaTime);
+  updateDepthHazardIndicator();
+}
+
+function updateDepthHazardIndicator() {
+  let nearestHazard = null;
+  let nearestDistance = Infinity;
+  depthHazards.forEach((hazard) => {
+    const position = getDepthHazardPosition(hazard);
+    const distanceX = (submersible.x - position.x) / hazard.radiusX;
+    const distanceY = (submersible.y - position.y) / hazard.radiusY;
+    const distance = Math.hypot(distanceX, distanceY);
+    if (distance < nearestDistance) {
+      nearestHazard = hazard;
+      nearestDistance = distance;
+    }
+  });
+
+  const near = nearestDistance < 1.55;
+  depthHazardIndicator.classList.toggle("is-near", near);
+  depthHazardStatus.textContent = near
+    ? `${nearestHazard.label} NEAR · CHANGE COURSE`
+    : "MOVING ZONES · KEEP CLEAR";
 }
 
 function gameLoop(timestamp) {
@@ -361,6 +496,7 @@ function gameLoop(timestamp) {
   previousFrameTime = timestamp;
 
   if (viewportWidth > 0 && viewportHeight > 0) {
+    updateDepthHazards(deltaTime);
     updateMovement(deltaTime);
     updateEquipmentRange();
     updateLightDispersion(deltaTime);
@@ -368,6 +504,9 @@ function gameLoop(timestamp) {
     if (collisionFeedbackTime === 0) {
       interactionFeedback.hidden = true;
       collisionObjectId = null;
+      collisionHazardId = null;
+      interactionFeedback.classList.remove("is-danger");
+      viewport.classList.remove("depth-warning");
     }
     drawScene();
   }
@@ -375,7 +514,7 @@ function gameLoop(timestamp) {
   if (pressedKeys.size || Math.hypot(
     submersible.velocityX * viewportWidth,
     submersible.velocityY * viewportHeight
-  ) > 0.8 || lightEmissionActive || collisionFeedbackTime > 0) {
+  )   > 0.8 || lightEmissionActive || collisionFeedbackTime > 0 || currentLevel === 2) {
     requestGameLoop();
   } else {
     submersible.velocityX = 0;
@@ -742,6 +881,9 @@ function startLevelTwo() {
 
   currentLevel = 2;
   levelTwoObjectives.hidden = false;
+  depthHazardIndicator.hidden = false;
+  depthHazardTime = 0;
+  depthHazardCooldown = 0;
   startLevelTwoButton.disabled = true;
   startLevelTwoButton.textContent = "LEVEL 2 ACTIVE";
   spectroscopeNodes.fill(false);
@@ -754,8 +896,10 @@ function startLevelTwo() {
   levelTwoProgress.nodeChainConnected = false;
   levelTwoProgress.arrayDispersionGenerated = false;
   levelTwoComplete = false;
+  updateDepthHazardIndicator();
   updateSpectroscopeControls();
   drawScene();
+  requestGameLoop();
 }
 
 function updateSpectroscopeControls() {
@@ -1392,13 +1536,16 @@ function drawCollisionFeedback(width, height) {
   const x = submersible.x * width;
   const y = submersible.y * height;
   const pulse = 0.7 + (0.8 - collisionFeedbackTime) * 0.35;
+  const isHazardCollision = collisionHazardId !== null;
   context.save();
   context.beginPath();
   context.arc(x, y, size * pulse, 0, Math.PI * 2);
   context.setLineDash([Math.max(2, size * 0.12), Math.max(2, size * 0.1)]);
   context.lineWidth = Math.max(1.5, size * 0.06);
-  context.strokeStyle = "rgba(255, 202, 132, 0.92)";
-  context.shadowColor = "#ffb76d";
+  context.strokeStyle = isHazardCollision
+    ? "rgba(255, 111, 95, 0.96)"
+    : "rgba(255, 202, 132, 0.92)";
+  context.shadowColor = isHazardCollision ? "#ff5148" : "#ffb76d";
   context.shadowBlur = size * 0.42;
   context.stroke();
   context.restore();
@@ -1419,6 +1566,29 @@ function drawCollisionFeedback(width, height) {
     context.shadowColor = "#ffc17c";
     context.shadowBlur = size * 0.6;
     context.fill();
+    context.restore();
+  }
+
+  const hazard = depthHazards.find((entry) => entry.id === collisionHazardId);
+  if (hazard) {
+    const position = getDepthHazardPosition(hazard);
+    context.save();
+    context.beginPath();
+    context.ellipse(
+      position.x * width,
+      position.y * height,
+      hazard.radiusX * width,
+      hazard.radiusY * height,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    context.setLineDash([4, 4]);
+    context.strokeStyle = "rgba(255, 99, 89, 0.98)";
+    context.lineWidth = Math.max(2, height * 0.004);
+    context.shadowColor = "#ff5148";
+    context.shadowBlur = size * 0.5;
+    context.stroke();
     context.restore();
   }
 }
@@ -1616,6 +1786,56 @@ function drawPlankton(width, height) {
     glow.addColorStop(1, "rgba(57, 208, 212, 0)");
     context.fillStyle = glow;
     context.fillRect(width * x - radius * 4, height * y - radius * 4, radius * 8, radius * 8);
+  });
+}
+
+function drawDepthHazards(width, height) {
+  if (currentLevel !== 2) {
+    return;
+  }
+
+  depthHazards.forEach((hazard) => {
+    const position = getDepthHazardPosition(hazard);
+    const x = position.x * width;
+    const y = position.y * height;
+    const radiusX = hazard.radiusX * width;
+    const radiusY = hazard.radiusY * height;
+    const pulse = 0.94 + Math.sin(depthHazardTime * 2.2 + hazard.phase) * 0.06;
+
+    context.save();
+    context.globalCompositeOperation = "screen";
+    context.translate(x, y);
+    context.scale(radiusX, radiusY);
+    const pressureGradient = context.createRadialGradient(0, 0, 0.04, 0, 0, 1);
+    pressureGradient.addColorStop(0, "rgba(255, 75, 67, 0.32)");
+    pressureGradient.addColorStop(0.52, "rgba(255, 117, 75, 0.2)");
+    pressureGradient.addColorStop(1, "rgba(255, 97, 77, 0)");
+    context.fillStyle = pressureGradient;
+    context.beginPath();
+    context.arc(0, 0, 1, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+
+    context.save();
+    context.beginPath();
+    context.ellipse(x, y, radiusX * pulse, radiusY * pulse, 0, 0, Math.PI * 2);
+    context.setLineDash([6, 8]);
+    context.lineDashOffset = -depthHazardTime * 12;
+    context.lineWidth = Math.max(1.5, height * 0.003);
+    context.strokeStyle = "rgba(255, 142, 104, 0.78)";
+    context.shadowColor = "#ff715d";
+    context.shadowBlur = height * 0.025;
+    context.stroke();
+    context.setLineDash([]);
+    context.font = `500 ${Math.max(7, height * 0.018)}px "DM Mono", monospace`;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillStyle = "rgba(255, 201, 168, 0.94)";
+    context.fillText("CRUSHING DEPTH", x, y - radiusY * 0.14);
+    context.font = `400 ${Math.max(6, height * 0.013)}px "DM Mono", monospace`;
+    context.fillStyle = "rgba(255, 161, 130, 0.92)";
+    context.fillText(hazard.label, x, y + radiusY * 0.19);
+    context.restore();
   });
 }
 
