@@ -1,7 +1,16 @@
 const canvas = document.querySelector("#game-canvas");
 const context = canvas.getContext("2d");
+const viewport = document.querySelector(".viewport");
 const objectName = document.querySelector("#object-name");
 const objectDescription = document.querySelector("#object-description");
+const equipmentPanel = document.querySelector("#equipment-panel");
+const equipmentStatus = document.querySelector("#equipment-status");
+const equipmentClose = document.querySelector("#equipment-close");
+const ballastValue = document.querySelector("#ballast-value");
+const ballastLevelDisplay = document.querySelector("#ballast-level");
+const ballastDecrease = document.querySelector("#ballast-decrease");
+const ballastIncrease = document.querySelector("#ballast-increase");
+const chamberButtons = Array.from(document.querySelectorAll(".chamber-toggle"));
 
 const interactiveObjects = [
   {
@@ -57,6 +66,16 @@ const interactiveObjects = [
     size: 0.085,
     hitRadius: 0.07,
   },
+  {
+    id: "chamber-ballast-spectroscope",
+    name: "Chamber-Ballast Spectroscope",
+    description: "A paired sample chamber and ballast-trim station.",
+    type: "equipment",
+    x: 0.78,
+    y: 0.52,
+    size: 0.14,
+    hitRadius: 0.13,
+  },
 ];
 
 const movementCodes = new Set([
@@ -71,8 +90,11 @@ const movementCodes = new Set([
 ]);
 const pressedKeys = new Set();
 const submersible = { x: 0.5, y: 0.46, velocityX: 0, velocityY: 0, angle: 0 };
+const chamberActive = [false, false];
+let ballastSetting = 2;
 let selectedObjectId = null;
 let hoveredObjectId = null;
+let equipmentOpen = false;
 let viewportWidth = 0;
 let viewportHeight = 0;
 let previousFrameTime = 0;
@@ -93,6 +115,7 @@ function drawScene() {
   drawBubbles(width, height);
   drawPlankton(width, height);
   drawVignette(width, height);
+  drawEquipment(width, height);
   drawObjectMarkers(width, height);
   drawSubmersible(width, height);
 }
@@ -118,7 +141,9 @@ function updateMovement(deltaTime) {
   const directionLength = Math.hypot(horizontal, vertical) || 1;
   const movementSpeed = Math.min(viewportWidth, viewportHeight) * 0.72;
   const targetVelocityX = (horizontal / directionLength) * movementSpeed / viewportWidth;
-  const targetVelocityY = (vertical / directionLength) * movementSpeed / viewportHeight;
+  const ballastDrift = (ballastSetting - 2) * movementSpeed * 0.1;
+  const targetVelocityY =
+    ((vertical / directionLength) * movementSpeed + ballastDrift) / viewportHeight;
   const response = 1 - Math.exp(-10 * deltaTime);
 
   submersible.velocityX += (targetVelocityX - submersible.velocityX) * response;
@@ -155,6 +180,7 @@ function gameLoop(timestamp) {
 
   if (viewportWidth > 0 && viewportHeight > 0) {
     updateMovement(deltaTime);
+    updateEquipmentRange();
     drawScene();
   }
 
@@ -206,7 +232,7 @@ function clearPressedKeys() {
 function isEditableTarget(target) {
   return (
     target instanceof HTMLElement &&
-    (target.isContentEditable || target.matches("input, textarea, select, button"))
+    (target.isContentEditable || target.matches("input, textarea, select"))
   );
 }
 
@@ -232,7 +258,7 @@ function findInteractiveObject(x, y) {
   let closestDistance = Infinity;
 
   interactiveObjects.forEach((object) => {
-    const centerY = object.y - object.size * (object.type === "vent" ? 0.48 : 0.35);
+    const centerY = getInteractiveObjectCenterY(object);
     const distanceX = (x - object.x) * viewportWidth;
     const distanceY = (y - centerY) * viewportHeight;
     const distance = Math.hypot(distanceX, distanceY);
@@ -245,18 +271,136 @@ function findInteractiveObject(x, y) {
   return closestObject;
 }
 
+function getInteractiveObjectCenterY(object) {
+  if (object.type === "vent") {
+    return object.y - object.size * 0.48;
+  }
+  if (object.type === "rock") {
+    return object.y - object.size * 0.35;
+  }
+  return object.y;
+}
+
 function showSelectedObject(object) {
   selectedObjectId = object ? object.id : null;
   objectName.textContent = object ? object.name : "SCANNER READY";
   objectDescription.textContent = object
     ? object.description
-    : "Move with WASD or the arrow keys. Click a vent or rock to inspect.";
+    : "Move with WASD or arrows. Inspect vents and rocks, or approach the station to operate it.";
 }
 
 function handleCanvasClick(event) {
   const object = updatePointerTarget(event);
-  showSelectedObject(object);
   canvas.focus({ preventScroll: true });
+
+  if (object && object.type === "equipment") {
+    if (isNearEquipment()) {
+      openEquipmentPanel();
+    } else {
+      closeEquipmentPanel();
+      selectedObjectId = object.id;
+      objectName.textContent = "SPECTROSCOPE OUT OF RANGE";
+      objectDescription.textContent = "Move closer to the station before opening its controls.";
+    }
+    drawScene();
+    return;
+  }
+
+  closeEquipmentPanel();
+  showSelectedObject(object);
+  drawScene();
+}
+
+function isNearEquipment() {
+  const equipment = interactiveObjects.find((object) => object.type === "equipment");
+  if (!equipment || !viewportWidth || !viewportHeight) {
+    return false;
+  }
+  const distanceX = (submersible.x - equipment.x) * viewportWidth;
+  const distanceY = (submersible.y - equipment.y) * viewportHeight;
+  return Math.hypot(distanceX, distanceY) <= Math.min(viewportWidth, viewportHeight) * 0.18;
+}
+
+function openEquipmentPanel() {
+  equipmentOpen = true;
+  equipmentPanel.hidden = false;
+  viewport.classList.add("equipment-active");
+  const equipment = interactiveObjects.find((object) => object.type === "equipment");
+  selectedObjectId = equipment.id;
+  objectName.textContent = equipment.name;
+  objectDescription.textContent = equipment.description;
+  updateEquipmentControls();
+  drawScene();
+}
+
+function closeEquipmentPanel() {
+  equipmentOpen = false;
+  equipmentPanel.hidden = true;
+  viewport.classList.remove("equipment-active");
+}
+
+function updateEquipmentRange() {
+  const equipment = interactiveObjects.find((object) => object.type === "equipment");
+  const inRange = isNearEquipment();
+
+  if (equipmentOpen && !inRange) {
+    closeEquipmentPanel();
+  }
+  if (selectedObjectId !== equipment.id) {
+    return;
+  }
+
+  const name = inRange ? "SPECTROSCOPE IN RANGE" : "SPECTROSCOPE OUT OF RANGE";
+  const description = inRange
+    ? "Click the station to access its chambers and ballast controls."
+    : "Move closer to the station before opening its controls.";
+  if (objectName.textContent !== name) {
+    objectName.textContent = name;
+    objectDescription.textContent = description;
+  }
+}
+
+function updateEquipmentControls() {
+  const ballastLabels = ["ASCENT", "LIGHT", "NEUTRAL", "HEAVY", "DESCENT"];
+  ballastValue.textContent = ballastLabels[ballastSetting];
+  ballastLevelDisplay.textContent = `${ballastSetting} / 4`;
+  ballastDecrease.disabled = ballastSetting === 0;
+  ballastIncrease.disabled = ballastSetting === 4;
+
+  chamberButtons.forEach((button, index) => {
+    button.setAttribute("aria-pressed", String(chamberActive[index]));
+    button.classList.toggle("is-active", chamberActive[index]);
+    button.querySelector(".chamber-state").textContent = chamberActive[index]
+      ? "ANALYZING"
+      : "STANDBY";
+  });
+
+  const activeCount = chamberActive.filter(Boolean).length;
+  equipmentStatus.textContent =
+    `Ballast ${ballastLabels[ballastSetting].toLowerCase()} · ${activeCount} chamber${activeCount === 1 ? "" : "s"} active`;
+}
+
+function changeBallast(amount) {
+  if (!equipmentOpen || !isNearEquipment()) {
+    return;
+  }
+  const nextSetting = Math.max(0, Math.min(4, ballastSetting + amount));
+  if (nextSetting === ballastSetting) {
+    return;
+  }
+  ballastSetting = nextSetting;
+  updateEquipmentControls();
+  drawScene();
+  requestGameLoop();
+}
+
+function toggleChamber(button) {
+  if (!equipmentOpen || !isNearEquipment()) {
+    return;
+  }
+  const index = Number(button.dataset.chamberIndex);
+  chamberActive[index] = !chamberActive[index];
+  updateEquipmentControls();
   drawScene();
 }
 
@@ -280,7 +424,7 @@ function drawObjectMarkers(width, height) {
     }
 
     const centerX = object.x * width;
-    const centerY = (object.y - object.size * (object.type === "vent" ? 0.48 : 0.35)) * height;
+    const centerY = getInteractiveObjectCenterY(object) * height;
     const radius = object.hitRadius * height * 0.78;
     const selected = object.id === selectedObjectId;
     context.save();
@@ -361,15 +505,6 @@ function drawSubmersible(width, height) {
   context.restore();
 }
 
-function handleCanvasPointerMove(event) {
-  updatePointerTarget(event);
-}
-
-function handleCanvasPointerLeave() {
-  hoveredObjectId = null;
-  canvas.style.cursor = "crosshair";
-}
-
 window.addEventListener("keydown", handleKeyDown);
 window.addEventListener("keyup", handleKeyUp);
 window.addEventListener("blur", clearPressedKeys);
@@ -381,7 +516,17 @@ document.addEventListener("visibilitychange", () => {
 canvas.addEventListener("click", handleCanvasClick);
 canvas.addEventListener("pointermove", handleCanvasPointerMove);
 canvas.addEventListener("pointerleave", handleCanvasPointerLeave);
+equipmentClose.addEventListener("click", () => {
+  closeEquipmentPanel();
+  drawScene();
+});
+ballastDecrease.addEventListener("click", () => changeBallast(-1));
+ballastIncrease.addEventListener("click", () => changeBallast(1));
+chamberButtons.forEach((button) => {
+  button.addEventListener("click", () => toggleChamber(button));
+});
 window.addEventListener("resize", resizeCanvas);
+updateEquipmentControls();
 resizeCanvas();
 
 function drawWater(width, height) {
@@ -765,5 +910,131 @@ function drawVignette(width, height) {
   context.fillRect(0, 0, width, height);
 }
 
-window.addEventListener("resize", drawScene);
-drawScene();
+function drawEquipment(width, height) {
+  const station = interactiveObjects.find((object) => object.type === "equipment");
+  const x = station.x * width;
+  const y = station.y * height;
+  const size = Math.min(width, height) * 0.14;
+  const inRange = isNearEquipment();
+  const glow = context.createRadialGradient(x, y, 0, x, y, size * 2.4);
+  glow.addColorStop(0, inRange ? "rgba(62, 237, 223, 0.3)" : "rgba(42, 170, 192, 0.18)");
+  glow.addColorStop(1, "rgba(14, 109, 145, 0)");
+  context.fillStyle = glow;
+  context.fillRect(x - size * 2.5, y - size * 2.5, size * 5, size * 5);
+
+  context.save();
+  context.translate(x, y);
+
+  context.fillStyle = "#102a37";
+  context.beginPath();
+  context.moveTo(-size * 1.08, size * 0.52);
+  context.lineTo(size * 1.08, size * 0.52);
+  context.lineTo(size * 0.86, size * 0.74);
+  context.lineTo(-size * 0.82, size * 0.74);
+  context.closePath();
+  context.fill();
+  context.strokeStyle = "rgba(112, 220, 216, 0.74)";
+  context.lineWidth = Math.max(1, size * 0.035);
+  context.stroke();
+
+  context.fillStyle = "#163643";
+  context.fillRect(-size * 0.88, -size * 0.53, size * 1.76, size * 1.03);
+  context.strokeStyle = "rgba(112, 220, 216, 0.82)";
+  context.strokeRect(-size * 0.88, -size * 0.53, size * 1.76, size * 1.03);
+
+  drawEquipmentChamber(-size * 0.56, chamberActive[0], size);
+  drawEquipmentChamber(size * 0.56, chamberActive[1], size);
+
+  const lens = context.createRadialGradient(0, -size * 0.1, size * 0.02, 0, -size * 0.1, size * 0.28);
+  lens.addColorStop(0, "#dbfff5");
+  lens.addColorStop(0.35, "#61e9dc");
+  lens.addColorStop(1, "rgba(26, 123, 151, 0.4)");
+  context.beginPath();
+  context.arc(0, -size * 0.1, size * 0.24, 0, Math.PI * 2);
+  context.fillStyle = lens;
+  context.shadowColor = "#58f4dc";
+  context.shadowBlur = inRange ? size * 0.42 : size * 0.2;
+  context.fill();
+  context.shadowBlur = 0;
+  context.strokeStyle = "rgba(205, 255, 242, 0.85)";
+  context.lineWidth = Math.max(1, size * 0.035);
+  context.stroke();
+
+  context.font = `500 ${Math.max(6, size * 0.105)}px "DM Mono", monospace`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillStyle = "rgba(186, 233, 226, 0.8)";
+  context.fillText(`BALLAST ${ballastSetting}/4`, 0, size * 0.31);
+  for (let index = 0; index < 4; index += 1) {
+    const barX = (index - 1.5) * size * 0.16;
+    context.fillStyle = index < ballastSetting ? "#75e9d8" : "rgba(90, 139, 150, 0.42)";
+    context.fillRect(barX, size * 0.4, size * 0.11, size * 0.045);
+  }
+  context.restore();
+
+  context.font = `500 ${Math.max(7, size * 0.13)}px "DM Mono", monospace`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillStyle = inRange ? "#aaffed" : "rgba(194, 224, 222, 0.82)";
+  context.fillText("CHAMBER / BALLAST", x, y - size * 1.22);
+  context.fillStyle = inRange ? "#76e5d4" : "rgba(144, 187, 194, 0.72)";
+  context.font = `400 ${Math.max(6, size * 0.095)}px "DM Mono", monospace`;
+  context.fillText(inRange ? "CLICK TO OPERATE" : "SPECTROSCOPE STATION", x, y - size * 1.02);
+}
+
+function drawEquipmentChamber(x, active, size) {
+  const chamberWidth = size * 0.34;
+  const top = -size * 0.82;
+  const bottom = -size * 0.02;
+  const chamberHeight = bottom - top;
+
+  if (active) {
+    const chamberGlow = context.createRadialGradient(
+      x,
+      top + chamberHeight * 0.58,
+      0,
+      x,
+      top + chamberHeight * 0.58,
+      chamberWidth * 1.8
+    );
+    chamberGlow.addColorStop(0, "rgba(79, 255, 231, 0.44)");
+    chamberGlow.addColorStop(1, "rgba(33, 180, 193, 0)");
+    context.fillStyle = chamberGlow;
+    context.fillRect(x - chamberWidth * 2, top, chamberWidth * 4, chamberHeight);
+  }
+
+  context.beginPath();
+  context.moveTo(x - chamberWidth * 0.5, top + chamberWidth * 0.16);
+  context.lineTo(x - chamberWidth * 0.5, bottom - chamberWidth * 0.12);
+  context.quadraticCurveTo(x, bottom + chamberWidth * 0.12, x + chamberWidth * 0.5, bottom - chamberWidth * 0.12);
+  context.lineTo(x + chamberWidth * 0.5, top + chamberWidth * 0.16);
+  context.ellipse(x, top + chamberWidth * 0.16, chamberWidth * 0.5, chamberWidth * 0.16, 0, 0, Math.PI * 2);
+  context.closePath();
+  context.fillStyle = "rgba(62, 191, 208, 0.2)";
+  context.fill();
+
+  const liquidHeight = chamberHeight * (active ? 0.66 : 0.2);
+  context.fillStyle = active ? "rgba(92, 255, 226, 0.76)" : "rgba(62, 160, 190, 0.52)";
+  context.fillRect(
+    x - chamberWidth * 0.34,
+    bottom - liquidHeight,
+    chamberWidth * 0.68,
+    liquidHeight
+  );
+
+  context.beginPath();
+  context.moveTo(x - chamberWidth * 0.5, top + chamberWidth * 0.16);
+  context.lineTo(x - chamberWidth * 0.5, bottom - chamberWidth * 0.12);
+  context.quadraticCurveTo(x, bottom + chamberWidth * 0.12, x + chamberWidth * 0.5, bottom - chamberWidth * 0.12);
+  context.lineTo(x + chamberWidth * 0.5, top + chamberWidth * 0.16);
+  context.ellipse(x, top + chamberWidth * 0.16, chamberWidth * 0.5, chamberWidth * 0.16, 0, 0, Math.PI * 2);
+  context.closePath();
+  context.strokeStyle = active ? "#a4fff0" : "rgba(118, 210, 218, 0.78)";
+  context.lineWidth = Math.max(1, size * 0.025);
+  context.stroke();
+
+  context.beginPath();
+  context.arc(x, bottom - chamberWidth * 0.1, size * 0.045, 0, Math.PI * 2);
+  context.fillStyle = active ? "#dffff4" : "#547f8b";
+  context.fill();
+}
