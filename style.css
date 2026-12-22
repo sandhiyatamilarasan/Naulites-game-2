@@ -76,6 +76,70 @@ h1 {
   display: block;
   width: 100%;
   height: 100%;
+  cursor: crosshair;
+}
+
+#game-canvas:focus-visible {
+  outline: 2px solid #78e1d0;
+  outline-offset: -4px;
+}
+
+.object-readout {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  width: min(330px, calc(100% - 36px));
+  padding: 14px 16px 13px;
+  border: 1px solid rgb(139 204 194 / 24%);
+  border-radius: 6px;
+  background: rgb(3 17 28 / 78%);
+  box-shadow: 0 8px 26px rgb(0 0 0 / 18%);
+  pointer-events: none;
+}
+
+.object-readout p {
+  margin: 0;
+}
+
+.readout-label,
+.control-hint {
+  font-family: "DM Mono", monospace;
+  letter-spacing: 0.1em;
+}
+
+.readout-label {
+  margin-bottom: 7px !important;
+  color: #70c4b8;
+  font-size: 8px;
+}
+
+#object-name {
+  color: #e3f7f1;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+#object-description {
+  margin-top: 5px;
+  color: #9ab6b7;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.control-hint {
+  position: absolute;
+  bottom: 20px;
+  left: 22px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: rgb(203 230 225 / 76%);
+  font-size: 8px;
+  pointer-events: none;
+}
+
+.hint-divider {
+  color: #4a8f8c;
 }
 
 .depth-marker {
@@ -142,6 +206,20 @@ h1 {
   .depth-marker {
     right: 14px;
     bottom: 14px;
+  }
+
+  .object-readout {
+    top: 12px;
+    left: 12px;
+    width: min(290px, calc(100% - 24px));
+    padding: 11px 12px;
+  }
+
+  .control-hint {
+    bottom: 14px;
+    left: 12px;
+    gap: 5px;
+    font-size: 7px;
   }
 
   .game-footer {

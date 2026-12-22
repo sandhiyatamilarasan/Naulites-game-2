@@ -1,15 +1,86 @@
 const canvas = document.querySelector("#game-canvas");
 const context = canvas.getContext("2d");
+const objectName = document.querySelector("#object-name");
+const objectDescription = document.querySelector("#object-description");
+
+const interactiveObjects = [
+  {
+    id: "western-vent",
+    name: "Western Hydrothermal Vent",
+    description: "An active chimney releases a steady cyan plume.",
+    type: "vent",
+    x: 0.25,
+    y: 0.76,
+    size: 0.19,
+    hitRadius: 0.12,
+    intensity: 0.82,
+  },
+  {
+    id: "eastern-vent",
+    name: "Eastern Hydrothermal Vent",
+    description: "A broad vent field glows along the trench wall.",
+    type: "vent",
+    x: 0.77,
+    y: 0.77,
+    size: 0.22,
+    hitRadius: 0.13,
+    intensity: 1,
+  },
+  {
+    id: "central-vent",
+    name: "Central Hydrothermal Vent",
+    description: "A smaller chimney marks the bottom of the ravine.",
+    type: "vent",
+    x: 0.51,
+    y: 0.86,
+    size: 0.105,
+    hitRadius: 0.075,
+    intensity: 0.58,
+  },
+  {
+    id: "western-outcrop",
+    name: "Western Basalt Outcrop",
+    description: "Jagged basalt forms a sheltered ledge near the floor.",
+    type: "rock",
+    x: 0.17,
+    y: 0.93,
+    size: 0.09,
+    hitRadius: 0.075,
+  },
+  {
+    id: "eastern-outcrop",
+    name: "Eastern Basalt Outcrop",
+    description: "A fractured rock formation catches the vent light.",
+    type: "rock",
+    x: 0.87,
+    y: 0.9,
+    size: 0.085,
+    hitRadius: 0.07,
+  },
+];
+
+const movementCodes = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "KeyW",
+  "KeyA",
+  "KeyS",
+  "KeyD",
+]);
+const pressedKeys = new Set();
+const submersible = { x: 0.5, y: 0.46, velocityX: 0, velocityY: 0, angle: 0 };
+let selectedObjectId = null;
+let hoveredObjectId = null;
+let viewportWidth = 0;
+let viewportHeight = 0;
+let previousFrameTime = 0;
+let animationFrameId = null;
 
 function drawScene() {
-  const bounds = canvas.getBoundingClientRect();
-  const pixelRatio = window.devicePixelRatio || 1;
-  const width = bounds.width;
-  const height = bounds.height;
-
-  canvas.width = Math.round(width * pixelRatio);
-  canvas.height = Math.round(height * pixelRatio);
-  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  const width = viewportWidth;
+  const height = viewportHeight;
 
   drawWater(width, height);
   drawLightShafts(width, height);
@@ -22,7 +93,296 @@ function drawScene() {
   drawBubbles(width, height);
   drawPlankton(width, height);
   drawVignette(width, height);
+  drawObjectMarkers(width, height);
+  drawSubmersible(width, height);
 }
+
+function resizeCanvas() {
+  const bounds = canvas.getBoundingClientRect();
+  const pixelRatio = window.devicePixelRatio || 1;
+  viewportWidth = bounds.width;
+  viewportHeight = bounds.height;
+  canvas.width = Math.round(viewportWidth * pixelRatio);
+  canvas.height = Math.round(viewportHeight * pixelRatio);
+  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  drawScene();
+}
+
+function updateMovement(deltaTime) {
+  const horizontal =
+    Number(pressedKeys.has("ArrowRight") || pressedKeys.has("KeyD")) -
+    Number(pressedKeys.has("ArrowLeft") || pressedKeys.has("KeyA"));
+  const vertical =
+    Number(pressedKeys.has("ArrowDown") || pressedKeys.has("KeyS")) -
+    Number(pressedKeys.has("ArrowUp") || pressedKeys.has("KeyW"));
+  const directionLength = Math.hypot(horizontal, vertical) || 1;
+  const movementSpeed = Math.min(viewportWidth, viewportHeight) * 0.72;
+  const targetVelocityX = (horizontal / directionLength) * movementSpeed / viewportWidth;
+  const targetVelocityY = (vertical / directionLength) * movementSpeed / viewportHeight;
+  const response = 1 - Math.exp(-10 * deltaTime);
+
+  submersible.velocityX += (targetVelocityX - submersible.velocityX) * response;
+  submersible.velocityY += (targetVelocityY - submersible.velocityY) * response;
+  submersible.x += submersible.velocityX * deltaTime;
+  submersible.y += submersible.velocityY * deltaTime;
+
+  const size = Math.min(viewportWidth, viewportHeight) * 0.07;
+  const horizontalMargin = Math.min(0.12, size * 1.1 / viewportWidth);
+  const verticalMargin = Math.min(0.12, size * 1.1 / viewportHeight);
+  submersible.x = Math.max(horizontalMargin, Math.min(1 - horizontalMargin, submersible.x));
+  submersible.y = Math.max(verticalMargin, Math.min(1 - verticalMargin, submersible.y));
+
+  if (submersible.x === horizontalMargin || submersible.x === 1 - horizontalMargin) {
+    submersible.velocityX = 0;
+  }
+  if (submersible.y === verticalMargin || submersible.y === 1 - verticalMargin) {
+    submersible.velocityY = 0;
+  }
+
+  const pixelVelocityX = submersible.velocityX * viewportWidth;
+  const pixelVelocityY = submersible.velocityY * viewportHeight;
+  if (Math.hypot(pixelVelocityX, pixelVelocityY) > 8) {
+    submersible.angle = Math.atan2(pixelVelocityY, pixelVelocityX);
+  }
+}
+
+function gameLoop(timestamp) {
+  animationFrameId = null;
+  const deltaTime = previousFrameTime
+    ? Math.min((timestamp - previousFrameTime) / 1000, 0.05)
+    : 0;
+  previousFrameTime = timestamp;
+
+  if (viewportWidth > 0 && viewportHeight > 0) {
+    updateMovement(deltaTime);
+    drawScene();
+  }
+
+  if (pressedKeys.size || Math.hypot(
+    submersible.velocityX * viewportWidth,
+    submersible.velocityY * viewportHeight
+  ) > 0.8) {
+    requestGameLoop();
+  } else {
+    submersible.velocityX = 0;
+    submersible.velocityY = 0;
+    previousFrameTime = 0;
+  }
+}
+
+function requestGameLoop() {
+  if (animationFrameId === null) {
+    animationFrameId = window.requestAnimationFrame(gameLoop);
+  }
+}
+
+function handleKeyDown(event) {
+  if (
+    !movementCodes.has(event.code) ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey ||
+    isEditableTarget(event.target)
+  ) {
+    return;
+  }
+
+  event.preventDefault();
+  pressedKeys.add(event.code);
+  requestGameLoop();
+}
+
+function handleKeyUp(event) {
+  if (pressedKeys.delete(event.code)) {
+    requestGameLoop();
+  }
+}
+
+function clearPressedKeys() {
+  pressedKeys.clear();
+  requestGameLoop();
+}
+
+function isEditableTarget(target) {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || target.matches("input, textarea, select, button"))
+  );
+}
+
+function updatePointerTarget(event) {
+  const bounds = canvas.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) {
+    return null;
+  }
+  const x = (event.clientX - bounds.left) / bounds.width;
+  const y = (event.clientY - bounds.top) / bounds.height;
+  const target = findInteractiveObject(x, y);
+  const nextHoveredId = target ? target.id : null;
+  if (hoveredObjectId !== nextHoveredId) {
+    hoveredObjectId = nextHoveredId;
+    drawScene();
+  }
+  canvas.style.cursor = target ? "pointer" : "crosshair";
+  return target;
+}
+
+function findInteractiveObject(x, y) {
+  let closestObject = null;
+  let closestDistance = Infinity;
+
+  interactiveObjects.forEach((object) => {
+    const centerY = object.y - object.size * (object.type === "vent" ? 0.48 : 0.35);
+    const distanceX = (x - object.x) * viewportWidth;
+    const distanceY = (y - centerY) * viewportHeight;
+    const distance = Math.hypot(distanceX, distanceY);
+    if (distance <= object.hitRadius * viewportHeight && distance < closestDistance) {
+      closestObject = object;
+      closestDistance = distance;
+    }
+  });
+
+  return closestObject;
+}
+
+function showSelectedObject(object) {
+  selectedObjectId = object ? object.id : null;
+  objectName.textContent = object ? object.name : "SCANNER READY";
+  objectDescription.textContent = object
+    ? object.description
+    : "Move with WASD or the arrow keys. Click a vent or rock to inspect.";
+}
+
+function handleCanvasClick(event) {
+  const object = updatePointerTarget(event);
+  showSelectedObject(object);
+  canvas.focus({ preventScroll: true });
+  drawScene();
+}
+
+function handleCanvasPointerMove(event) {
+  updatePointerTarget(event);
+}
+
+function handleCanvasPointerLeave() {
+  if (hoveredObjectId !== null) {
+    hoveredObjectId = null;
+    drawScene();
+  }
+  canvas.style.cursor = "crosshair";
+}
+
+function drawObjectMarkers(width, height) {
+  const visibleIds = new Set([selectedObjectId, hoveredObjectId]);
+  interactiveObjects.forEach((object) => {
+    if (!object.id || !visibleIds.has(object.id)) {
+      return;
+    }
+
+    const centerX = object.x * width;
+    const centerY = (object.y - object.size * (object.type === "vent" ? 0.48 : 0.35)) * height;
+    const radius = object.hitRadius * height * 0.78;
+    const selected = object.id === selectedObjectId;
+    context.save();
+    context.beginPath();
+    context.arc(centerX, centerY, radius, 0, Math.PI * 2);
+    context.setLineDash(selected ? [] : [3, 5]);
+    context.strokeStyle = selected
+      ? "rgba(133, 255, 235, 0.94)"
+      : "rgba(132, 229, 224, 0.68)";
+    context.lineWidth = Math.max(1, height * 0.003);
+    context.shadowColor = "rgba(67, 255, 230, 0.85)";
+    context.shadowBlur = selected ? 12 : 7;
+    context.stroke();
+    context.restore();
+  });
+}
+
+function drawSubmersible(width, height) {
+  const size = Math.min(width, height) * 0.07;
+  const x = submersible.x * width;
+  const y = submersible.y * height;
+
+  context.save();
+  context.translate(x, y);
+  context.rotate(submersible.angle);
+
+  const headlight = context.createLinearGradient(size * 0.35, 0, size * 3.2, 0);
+  headlight.addColorStop(0, "rgba(109, 255, 234, 0.18)");
+  headlight.addColorStop(1, "rgba(109, 255, 234, 0)");
+  context.beginPath();
+  context.moveTo(size * 0.35, -size * 0.28);
+  context.lineTo(size * 3.2, -size * 0.92);
+  context.lineTo(size * 3.2, size * 0.92);
+  context.lineTo(size * 0.35, size * 0.28);
+  context.closePath();
+  context.fillStyle = headlight;
+  context.fill();
+
+  context.shadowColor = "rgba(68, 242, 226, 0.75)";
+  context.shadowBlur = size * 0.55;
+  context.beginPath();
+  context.moveTo(-size, -size * 0.3);
+  context.lineTo(-size * 0.67, -size * 0.48);
+  context.lineTo(-size * 0.53, -size * 0.2);
+  context.lineTo(size * 0.48, -size * 0.36);
+  context.quadraticCurveTo(size * 1.08, -size * 0.22, size * 1.12, 0);
+  context.quadraticCurveTo(size * 1.08, size * 0.22, size * 0.48, size * 0.36);
+  context.lineTo(-size * 0.53, size * 0.2);
+  context.lineTo(-size * 0.67, size * 0.48);
+  context.lineTo(-size, size * 0.3);
+  context.closePath();
+
+  const hull = context.createLinearGradient(0, -size * 0.5, 0, size * 0.5);
+  hull.addColorStop(0, "#c8f7e9");
+  hull.addColorStop(0.42, "#529c9b");
+  hull.addColorStop(1, "#173e50");
+  context.fillStyle = hull;
+  context.fill();
+  context.strokeStyle = "rgba(207, 255, 241, 0.8)";
+  context.lineWidth = Math.max(1, size * 0.045);
+  context.stroke();
+
+  context.shadowBlur = 0;
+  context.beginPath();
+  context.arc(size * 0.28, 0, size * 0.2, 0, Math.PI * 2);
+  context.fillStyle = "#14394b";
+  context.fill();
+  context.strokeStyle = "rgba(156, 255, 241, 0.9)";
+  context.lineWidth = Math.max(1, size * 0.055);
+  context.stroke();
+
+  context.beginPath();
+  context.arc(size * 1.03, 0, size * 0.08, 0, Math.PI * 2);
+  context.fillStyle = "#eaffeb";
+  context.shadowColor = "#8bffea";
+  context.shadowBlur = size * 0.5;
+  context.fill();
+  context.restore();
+}
+
+function handleCanvasPointerMove(event) {
+  updatePointerTarget(event);
+}
+
+function handleCanvasPointerLeave() {
+  hoveredObjectId = null;
+  canvas.style.cursor = "crosshair";
+}
+
+window.addEventListener("keydown", handleKeyDown);
+window.addEventListener("keyup", handleKeyUp);
+window.addEventListener("blur", clearPressedKeys);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    clearPressedKeys();
+  }
+});
+canvas.addEventListener("click", handleCanvasClick);
+canvas.addEventListener("pointermove", handleCanvasPointerMove);
+canvas.addEventListener("pointerleave", handleCanvasPointerLeave);
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
 
 function drawWater(width, height) {
   const water = context.createLinearGradient(0, 0, 0, height);

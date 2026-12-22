@@ -17,9 +17,21 @@
       </header>
 
       <section class="viewport" aria-label="Underwater game scene">
-        <canvas id="game-canvas" aria-label="A glowing hydrothermal vent in a deep ocean trench">
+        <canvas id="game-canvas" tabindex="0" aria-label="A navigable hydrothermal vent trench. Use WASD or the arrow keys to move.">
           Your browser does not support the HTML canvas.
         </canvas>
+        <div class="object-readout" aria-live="polite" aria-atomic="true">
+          <p class="readout-label">OBJECT INSPECTION</p>
+          <p id="object-name">SCANNER READY</p>
+          <p id="object-description">Move with WASD or the arrow keys. Click a vent or rock to inspect.</p>
+        </div>
+        <div class="control-hint" aria-hidden="true">
+          <span>WASD / ARROWS</span>
+          <span class="hint-divider">·</span>
+          <span>MOVE</span>
+          <span class="hint-divider">·</span>
+          <span>CLICK TO INSPECT</span>
+        </div>
         <div class="depth-marker" aria-hidden="true">
           <span class="depth-dot"></span>
           <span>THE ABYSS</span>
