@@ -8,6 +8,12 @@ const levelObjectiveCount = document.querySelector("#level-objective-count");
 const levelObjectiveProgress = document.querySelector("#level-objective-progress");
 const levelObjectiveItems = Array.from(document.querySelectorAll("[data-level-objective]"));
 const levelCompletion = document.querySelector("#level-completion");
+const startLevelTwoButton = document.querySelector("#start-level-two");
+const levelTwoObjectives = document.querySelector("#level-two-objectives");
+const levelTwoObjectiveCount = document.querySelector("#level-two-objective-count");
+const levelTwoObjectiveProgress = document.querySelector("#level-two-objective-progress");
+const levelTwoObjectiveItems = Array.from(document.querySelectorAll("[data-level-two-objective]"));
+const levelTwoCompletion = document.querySelector("#level-two-completion");
 const roomStateIndicator = document.querySelector("#room-state-indicator");
 const roomStateDisplay = document.querySelector("#room-state-display");
 const roomFrictionControls = document.querySelector(".room-friction-controls");
@@ -17,6 +23,7 @@ const roomFrictionToggle = document.querySelector("#room-friction-toggle");
 const equipmentPanel = document.querySelector("#equipment-panel");
 const equipmentStatus = document.querySelector("#equipment-status");
 const equipmentClose = document.querySelector("#equipment-close");
+const nodeLinkLabel = document.querySelector("#node-link-label");
 const nodeLinkStatus = document.querySelector("#node-link-status");
 const dispersionStatus = document.querySelector("#dispersion-status");
 const lightRunButton = document.querySelector("#light-run-button");
@@ -134,6 +141,22 @@ const interactiveObjects = [
     nodeIndex: 1,
     hitRadius: 0.03,
   },
+  {
+    id: "spectroscope-node-c",
+    name: "Spectroscope Node C",
+    description: "A relay node extending the Level 2 light path.",
+    type: "spectroscope-node",
+    nodeIndex: 2,
+    hitRadius: 0.03,
+  },
+  {
+    id: "spectroscope-node-d",
+    name: "Spectroscope Node D",
+    description: "The final receiver in the Level 2 multi-node array.",
+    type: "spectroscope-node",
+    nodeIndex: 3,
+    hitRadius: 0.03,
+  },
 ];
 
 const movementCodes = new Set([
@@ -149,7 +172,7 @@ const movementCodes = new Set([
 const pressedKeys = new Set();
 const submersible = { x: 0.5, y: 0.46, velocityX: 0, velocityY: 0, angle: 0 };
 const chamberActive = [false, false];
-const spectroscopeNodes = [false, false];
+const spectroscopeNodes = [false, false, false, false];
 let ballastSetting = 2;
 let lightEmissionActive = false;
 let dispersionProgress = 0;
@@ -167,6 +190,12 @@ let collisionFeedbackTime = 0;
 let collisionObjectId = null;
 let roomFrictionMode = "high-friction";
 let levelComplete = false;
+let currentLevel = 1;
+const levelTwoProgress = {
+  nodeChainConnected: false,
+  arrayDispersionGenerated: false,
+};
+let levelTwoComplete = false;
 let viewportWidth = 0;
 let viewportHeight = 0;
 let previousFrameTime = 0;
@@ -425,11 +454,41 @@ function updatePointerTarget(event) {
   return target;
 }
 
+function getRequiredNodeCount() {
+  return currentLevel === 2 ? 4 : 2;
+}
+
+function getActiveNodeCount() {
+  return spectroscopeNodes.slice(0, getRequiredNodeCount()).filter(Boolean).length;
+}
+
+function areRequiredNodesConnected() {
+  return spectroscopeNodes.slice(0, getRequiredNodeCount()).every(Boolean);
+}
+
+function getSpectroscopeNodeOffset(index, size) {
+  const levelTwoLayout = [
+    [-0.88, -0.42],
+    [0.88, -0.42],
+    [0.88, 0.24],
+    [-0.88, 0.24],
+  ];
+  const levelOneLayout = [
+    [-0.68, 0.18],
+    [0.68, 0.18],
+  ];
+  const [x, y] = (currentLevel === 2 ? levelTwoLayout : levelOneLayout)[index];
+  return { x: x * size, y: y * size };
+}
+
 function findInteractiveObject(x, y) {
   let closestObject = null;
   let closestDistance = Infinity;
 
   interactiveObjects.forEach((object) => {
+    if (object.type === "spectroscope-node" && object.nodeIndex >= getRequiredNodeCount()) {
+      return;
+    }
     const position = getInteractiveObjectPosition(object);
     const distanceX = (x - position.x) * viewportWidth;
     const distanceY = (y - position.y) * viewportHeight;
@@ -446,11 +505,13 @@ function findInteractiveObject(x, y) {
 function getInteractiveObjectPosition(object) {
   if (object.type === "spectroscope-node") {
     const station = interactiveObjects.find((entry) => entry.type === "equipment");
-    const unit = Math.min(viewportWidth, viewportHeight) * 0.14;
-    const direction = object.nodeIndex === 0 ? -1 : 1;
+    const offset = getSpectroscopeNodeOffset(
+      object.nodeIndex,
+      Math.min(viewportWidth, viewportHeight) * 0.14,
+    );
     return {
-      x: station.x + (direction * unit * 0.68) / viewportWidth,
-      y: station.y + (unit * 0.18) / viewportHeight,
+      x: station.x + offset.x / viewportWidth,
+      y: station.y + offset.y / viewportHeight,
     };
   }
 
@@ -647,25 +708,99 @@ function updateLevelObjectives() {
   }
 }
 
-function updateSpectroscopeControls() {
-  const activeCount = spectroscopeNodes.filter(Boolean).length;
-  const connected = activeCount === 2;
-  if (connected) {
-    levelProgress.nodesConnected = true;
+function updateLevelTwoObjectives() {
+  const completedObjectives = {
+    "node-chain": levelTwoProgress.nodeChainConnected,
+    "array-dispersion": levelTwoProgress.arrayDispersionGenerated,
+  };
+  let completedCount = 0;
+  levelTwoObjectiveItems.forEach((item) => {
+    const completed = completedObjectives[item.dataset.levelTwoObjective];
+    item.classList.toggle("is-complete", completed);
+    item.querySelector(".objective-state").textContent = completed ? "COMPLETE" : "INCOMPLETE";
+    if (completed) {
+      completedCount += 1;
+    }
+  });
+
+  levelTwoObjectiveProgress.value = completedCount;
+  levelTwoObjectiveCount.textContent = `${completedCount} / ${levelTwoObjectiveItems.length} COMPLETE`;
+  if (
+    currentLevel === 2 &&
+    completedCount === levelTwoObjectiveItems.length &&
+    !levelTwoComplete
+  ) {
+    levelTwoComplete = true;
+    levelTwoCompletion.hidden = false;
   }
-  nodeLinkStatus.textContent = activeCount === 2 ? "CONNECTED" : activeCount === 1 ? "PARTIAL" : "OFFLINE";
+}
+
+function startLevelTwo() {
+  if (!levelComplete || currentLevel !== 1) {
+    return;
+  }
+
+  currentLevel = 2;
+  levelTwoObjectives.hidden = false;
+  startLevelTwoButton.disabled = true;
+  startLevelTwoButton.textContent = "LEVEL 2 ACTIVE";
+  spectroscopeNodes.fill(false);
+  lightEmissionActive = false;
+  dispersionProgress = 0;
+  bandsGenerated = false;
+  absorptionResolved = false;
+  absorptionFeedbackMessage = "Waiting for generated light bands.";
+  lastProgressStage = -1;
+  levelTwoProgress.nodeChainConnected = false;
+  levelTwoProgress.arrayDispersionGenerated = false;
+  levelTwoComplete = false;
+  updateSpectroscopeControls();
+  drawScene();
+}
+
+function updateSpectroscopeControls() {
+  const requiredNodeCount = getRequiredNodeCount();
+  const activeCount = getActiveNodeCount();
+  const connected = areRequiredNodesConnected();
+  const isLevelTwo = currentLevel === 2;
+  if (connected && !isLevelTwo) {
+    levelProgress.nodesConnected = true;
+  } else if (connected) {
+    levelTwoProgress.nodeChainConnected = true;
+  }
+  nodeLinkLabel.textContent = isLevelTwo ? "FOUR-NODE LIGHT CHAIN" : "LIGHT DISPERSION LINK";
+  nodeLinkStatus.textContent = isLevelTwo
+    ? connected
+      ? "CHAIN ON"
+      : `${activeCount}/4 ACTIVE`
+    : activeCount === requiredNodeCount
+      ? "CONNECTED"
+      : activeCount === 1
+        ? "PARTIAL"
+        : "OFFLINE";
   nodeLinkStatus.classList.toggle("is-connected", connected);
   dispersionStatus.textContent =
     connected
-      ? "LIGHT PATH CONNECTED · READY"
-      : activeCount === 1
-        ? "ONE NODE ACTIVE · WAITING FOR LINK"
-        : "ACTIVATE BOTH NODES TO CONNECT THE LIGHT PATH";
+      ? isLevelTwo
+        ? "FOUR-NODE CHAIN CONNECTED · READY"
+        : "LIGHT PATH CONNECTED · READY"
+      : isLevelTwo
+        ? activeCount === 0
+          ? "ACTIVATE NODE A TO BEGIN THE CHAIN"
+          : `NODE ${String.fromCharCode(65 + activeCount)} UNLOCKED · CONTINUE THE CHAIN`
+        : activeCount === 1
+          ? "ONE NODE ACTIVE · WAITING FOR LINK"
+          : "ACTIVATE BOTH NODES TO CONNECT THE LIGHT PATH";
 
   nodeButtons.forEach((button, index) => {
-    button.setAttribute("aria-pressed", String(spectroscopeNodes[index]));
-    button.classList.toggle("is-active", spectroscopeNodes[index]);
-    button.querySelector(".node-state").textContent = spectroscopeNodes[index] ? "ACTIVE" : "IDLE";
+    const active = spectroscopeNodes[index];
+    const available = index < requiredNodeCount;
+    const locked = isLevelTwo && index > 0 && !spectroscopeNodes[index - 1];
+    button.hidden = !available;
+    button.disabled = !available || locked;
+    button.setAttribute("aria-pressed", String(active));
+    button.classList.toggle("is-active", active);
+    button.querySelector(".node-state").textContent = active ? "ACTIVE" : locked ? "LOCKED" : "IDLE";
   });
 
   lightRunButton.disabled = !connected;
@@ -686,19 +821,28 @@ function updateSpectroscopeControls() {
   updateSpectralBandIndicators();
 
   if (!connected) {
-    spectralFeedback.textContent = "Connect both nodes to generate light bands.";
+    spectralFeedback.textContent = isLevelTwo
+      ? "Connect Nodes A–D in sequence to enable multi-node dispersion."
+      : "Connect both nodes to generate light bands.";
   } else if (lightEmissionActive) {
     const stage = Math.min(4, Math.floor(dispersionProgress * 4));
-    spectralFeedback.textContent = `Light travelling through the nodes · ${stage}/4 bands emerging.`;
+    spectralFeedback.textContent = isLevelTwo
+      ? `Light travelling through the four-node array · ${stage}/4 bands emerging.`
+      : `Light travelling through the nodes · ${stage}/4 bands emerging.`;
   } else if (bandsGenerated) {
-    spectralFeedback.textContent = "Four light bands generated successfully.";
+    spectralFeedback.textContent = isLevelTwo
+      ? "Four light bands generated through the full array."
+      : "Four light bands generated successfully.";
   } else if (dispersionProgress > 0) {
     spectralFeedback.textContent = `Dispersion paused at ${Math.floor(dispersionProgress * 100)}%. Resume to finish.`;
   } else {
-    spectralFeedback.textContent = "Nodes connected. Run dispersion to generate four bands.";
+    spectralFeedback.textContent = isLevelTwo
+      ? "Four-node chain connected. Run dispersion through the array."
+      : "Nodes connected. Run dispersion to generate four bands.";
   }
   updateAbsorptionControls();
   updateLevelObjectives();
+  updateLevelTwoObjectives();
 }
 
 function updateSpectralBandIndicators() {
@@ -805,7 +949,11 @@ function updateLightDispersion(deltaTime) {
   if (dispersionProgress >= 1) {
     lightEmissionActive = false;
     bandsGenerated = true;
-    levelProgress.lightBandsGenerated = true;
+    if (currentLevel === 2) {
+      levelTwoProgress.arrayDispersionGenerated = true;
+    } else {
+      levelProgress.lightBandsGenerated = true;
+    }
     absorptionResolved = false;
     absorptionFeedbackMessage = "Compare the line pattern and select an elemental lock.";
     lastProgressStage = 4;
@@ -817,7 +965,7 @@ function updateLightDispersion(deltaTime) {
 }
 
 function toggleLightDispersion() {
-  if (!spectroscopeNodes.every(Boolean)) {
+  if (!areRequiredNodesConnected()) {
     return;
   }
   if (lightEmissionActive) {
@@ -846,31 +994,46 @@ function updateBandSpread() {
 }
 
 function updateSpectroscopeNodeReadout(object) {
-  const letter = object.nodeIndex === 0 ? "A" : "B";
+  const letter = String.fromCharCode(65 + object.nodeIndex);
   const active = spectroscopeNodes[object.nodeIndex];
-  const connected = spectroscopeNodes.every(Boolean);
+  const connected = areRequiredNodesConnected();
   const name = `SPECTROSCOPE NODE ${letter} ${active ? "ACTIVE" : "IDLE"}`;
   const description = connected
     ? bandsGenerated
-      ? "Both nodes are linked and the light bands have been generated."
+      ? currentLevel === 2
+        ? "All four nodes are linked and the multi-node light bands have been generated."
+        : "Both nodes are linked and the light bands have been generated."
       : lightEmissionActive
-        ? "Both nodes are linked and a light beam is travelling through them."
-        : "Both nodes are linked; the light source is ready."
+        ? currentLevel === 2
+          ? "All four nodes are linked and light is travelling through the array."
+          : "Both nodes are linked and a light beam is travelling through them."
+        : currentLevel === 2
+          ? "All four nodes are linked; the multi-node light source is ready."
+          : "Both nodes are linked; the light source is ready."
     : active
-      ? "Node active. Activate the other node to connect the light path."
-      : "Node idle. Activate both nodes to enable light dispersion.";
-  if (objectName.textContent !== name) {
-    objectName.textContent = name;
-    objectDescription.textContent = description;
-  }
+      ? `Node ${letter} active. Continue the sequence to connect the light path.`
+      : `Node ${letter} idle. Activate the nodes${currentLevel === 2 ? " in order" : ""} to enable light dispersion.`;
+  objectName.textContent = name;
+  objectDescription.textContent = description;
 }
 
 function toggleSpectroscopeNode(index) {
-  if (!isNearEquipment()) {
+  if (
+    !isNearEquipment() ||
+    index < 0 ||
+    index >= getRequiredNodeCount() ||
+    (currentLevel === 2 && index > 0 && !spectroscopeNodes[index - 1])
+  ) {
     return;
   }
-  spectroscopeNodes[index] = !spectroscopeNodes[index];
-  if (!spectroscopeNodes.every(Boolean)) {
+  if (currentLevel === 2 && spectroscopeNodes[index]) {
+    for (let nodeIndex = index; nodeIndex < getRequiredNodeCount(); nodeIndex += 1) {
+      spectroscopeNodes[nodeIndex] = false;
+    }
+  } else {
+    spectroscopeNodes[index] = !spectroscopeNodes[index];
+  }
+  if (!areRequiredNodesConnected()) {
     lightEmissionActive = false;
     dispersionProgress = 0;
     bandsGenerated = false;
@@ -1026,6 +1189,7 @@ equipmentClose.addEventListener("click", () => {
   closeEquipmentPanel();
   drawScene();
 });
+startLevelTwoButton.addEventListener("click", startLevelTwo);
 roomFrictionToggle.addEventListener("click", toggleRoomFriction);
 ballastDecrease.addEventListener("click", () => changeBallast(-1));
 ballastIncrease.addEventListener("click", () => changeBallast(1));
@@ -1522,8 +1686,9 @@ function drawEquipment(width, height) {
   context.stroke();
   drawEquipmentLinkStatus(size);
   drawSpectralDispersion(size);
-  drawSpectroscopeNode(0, size);
-  drawSpectroscopeNode(1, size);
+  for (let index = 0; index < getRequiredNodeCount(); index += 1) {
+    drawSpectroscopeNode(index, size);
+  }
 
   context.font = `500 ${Math.max(6, size * 0.105)}px "DM Mono", monospace`;
   context.textAlign = "center";
@@ -1548,13 +1713,22 @@ function drawEquipment(width, height) {
 }
 
 function drawEquipmentLinkStatus(size) {
-  const activeCount = spectroscopeNodes.filter(Boolean).length;
-  const label = activeCount === 2 ? "LINK ON" : activeCount === 1 ? "LINK WAIT" : "LINK OFF";
+  const activeCount = getActiveNodeCount();
+  const connected = areRequiredNodesConnected();
+  const label = currentLevel === 2
+    ? connected
+      ? "4-NODE CHAIN"
+      : `${activeCount}/4 NODES`
+    : connected
+      ? "LINK ON"
+      : activeCount === 1
+        ? "LINK WAIT"
+        : "LINK OFF";
   context.save();
   context.font = `500 ${Math.max(6, size * 0.085)}px "DM Mono", monospace`;
   context.textAlign = "center";
   context.textBaseline = "middle";
-  context.fillStyle = activeCount === 2
+  context.fillStyle = connected
     ? "#9dffe7"
     : activeCount === 1
       ? "#94d5d0"
@@ -1564,53 +1738,54 @@ function drawEquipmentLinkStatus(size) {
 }
 
 function drawSpectroscopeLink(size) {
-  const nodeOffset = size * 0.68;
-  const nodeY = size * 0.18;
-  const activeCount = spectroscopeNodes.filter(Boolean).length;
+  const requiredNodeCount = getRequiredNodeCount();
+  const offsets = Array.from(
+    { length: requiredNodeCount },
+    (_, index) => getSpectroscopeNodeOffset(index, size),
+  );
+  const segmentCount = requiredNodeCount - 1;
   context.save();
-  context.beginPath();
-  context.moveTo(-nodeOffset, nodeY);
-  context.lineTo(nodeOffset, nodeY);
   context.lineWidth = Math.max(1, size * 0.055);
-  context.strokeStyle = "rgba(98, 144, 155, 0.36)";
-  context.stroke();
+  for (let index = 0; index < segmentCount; index += 1) {
+    const start = offsets[index];
+    const end = offsets[index + 1];
+    context.beginPath();
+    context.moveTo(start.x, start.y);
+    context.lineTo(end.x, end.y);
+    context.strokeStyle = "rgba(98, 144, 155, 0.36)";
+    context.stroke();
 
-  if (activeCount === 1) {
-    const activeX = spectroscopeNodes[0] ? -nodeOffset : nodeOffset;
-    const partialLink = context.createLinearGradient(activeX, nodeY, 0, nodeY);
-    partialLink.addColorStop(0, "rgba(91, 255, 226, 0.95)");
-    partialLink.addColorStop(1, "rgba(91, 255, 226, 0.2)");
-    context.beginPath();
-    context.moveTo(activeX, nodeY);
-    context.lineTo(0, nodeY);
-    context.strokeStyle = partialLink;
-    context.shadowColor = "#62ffe5";
-    context.shadowBlur = size * 0.25;
-    context.stroke();
-  } else if (activeCount === 2) {
-    const fullLink = context.createLinearGradient(-nodeOffset, nodeY, nodeOffset, nodeY);
-    fullLink.addColorStop(0, "#5fffe1");
-    fullLink.addColorStop(0.5, "#e0fff3");
-    fullLink.addColorStop(1, "#62dfff");
-    context.beginPath();
-    context.moveTo(-nodeOffset, nodeY);
-    context.lineTo(nodeOffset, nodeY);
-    context.strokeStyle = fullLink;
-    context.shadowColor = "#62ffe5";
-    context.shadowBlur = size * 0.32;
-    context.stroke();
+    if (spectroscopeNodes[index] && spectroscopeNodes[index + 1]) {
+      const activeLink = context.createLinearGradient(start.x, start.y, end.x, end.y);
+      activeLink.addColorStop(0, "#5fffe1");
+      activeLink.addColorStop(0.5, "#e0fff3");
+      activeLink.addColorStop(1, "#62dfff");
+      context.beginPath();
+      context.moveTo(start.x, start.y);
+      context.lineTo(end.x, end.y);
+      context.strokeStyle = activeLink;
+      context.shadowColor = "#62ffe5";
+      context.shadowBlur = size * 0.32;
+      context.stroke();
+      context.shadowBlur = 0;
+    }
   }
 
-  if (lightEmissionActive) {
-    const progress = dispersionProgress;
-    const pulseX = -nodeOffset + nodeOffset * 2 * progress;
-    const pulseGlow = context.createRadialGradient(pulseX, nodeY, 0, pulseX, nodeY, size * 0.2);
+  if (lightEmissionActive && areRequiredNodesConnected()) {
+    const routeProgress = Math.min(dispersionProgress * segmentCount, segmentCount - 0.001);
+    const segmentIndex = Math.floor(routeProgress);
+    const segmentProgress = routeProgress - segmentIndex;
+    const start = offsets[segmentIndex];
+    const end = offsets[segmentIndex + 1];
+    const pulseX = start.x + (end.x - start.x) * segmentProgress;
+    const pulseY = start.y + (end.y - start.y) * segmentProgress;
+    const pulseGlow = context.createRadialGradient(pulseX, pulseY, 0, pulseX, pulseY, size * 0.2);
     pulseGlow.addColorStop(0, "rgba(242, 255, 248, 1)");
     pulseGlow.addColorStop(0.25, "rgba(103, 255, 229, 0.95)");
     pulseGlow.addColorStop(1, "rgba(84, 224, 255, 0)");
     context.fillStyle = pulseGlow;
     context.beginPath();
-    context.arc(pulseX, nodeY, size * 0.2, 0, Math.PI * 2);
+    context.arc(pulseX, pulseY, size * 0.2, 0, Math.PI * 2);
     context.fill();
   }
   context.restore();
@@ -1618,8 +1793,7 @@ function drawSpectroscopeLink(size) {
 
 function drawSpectroscopeNode(index, size) {
   const active = spectroscopeNodes[index];
-  const x = (index === 0 ? -1 : 1) * size * 0.68;
-  const y = size * 0.18;
+  const { x, y } = getSpectroscopeNodeOffset(index, size);
   const radius = size * 0.13;
 
   context.save();
@@ -1646,14 +1820,18 @@ function drawSpectroscopeNode(index, size) {
 
   context.font = `500 ${Math.max(6, size * 0.1)}px "DM Mono", monospace`;
   context.textBaseline = "middle";
-  context.textAlign = index === 0 ? "right" : "left";
+  context.textAlign = x < 0 ? "right" : "left";
   context.fillStyle = active ? "#c8fff2" : "rgba(162, 202, 207, 0.82)";
-  context.fillText(index === 0 ? "A" : "B", x + (index === 0 ? -1 : 1) * radius * 1.7, y);
+  context.fillText(
+    String.fromCharCode(65 + index),
+    x + (x < 0 ? -1 : 1) * radius * 1.7,
+    y,
+  );
   context.restore();
 }
 
 function drawSpectralDispersion(size) {
-  if (!spectroscopeNodes.every(Boolean)) {
+  if (!areRequiredNodesConnected()) {
     return;
   }
 

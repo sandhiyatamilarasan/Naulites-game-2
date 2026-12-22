@@ -387,6 +387,15 @@ h1 {
   cursor: pointer;
 }
 
+.node-toggle[hidden] {
+  display: none;
+}
+
+.node-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.52;
+}
+
 .node-indicator {
   flex: 0 0 auto;
   width: 7px;
@@ -1013,7 +1022,8 @@ h1 {
   height: 5px;
 }
 
-.level-objectives {
+.level-objectives,
+.level-two-objectives {
   display: grid;
   gap: 14px;
   margin-top: 16px;
@@ -1036,7 +1046,8 @@ h1 {
   font-size: 8px;
 }
 
-.level-objectives h2 {
+.level-objectives h2,
+.level-two-objectives h2 {
   margin: 0;
   color: #e3f7f1;
   font-size: 16px;
@@ -1054,7 +1065,8 @@ h1 {
   text-align: right;
 }
 
-#level-objective-progress {
+#level-objective-progress,
+#level-two-objective-progress {
   width: 100%;
   height: 5px;
   overflow: hidden;
@@ -1064,17 +1076,20 @@ h1 {
   accent-color: #65edd7;
 }
 
-#level-objective-progress::-webkit-progress-bar {
+#level-objective-progress::-webkit-progress-bar,
+#level-two-objective-progress::-webkit-progress-bar {
   border-radius: 5px;
   background: #102b38;
 }
 
-#level-objective-progress::-webkit-progress-value {
+#level-objective-progress::-webkit-progress-value,
+#level-two-objective-progress::-webkit-progress-value {
   border-radius: 5px;
   background: linear-gradient(90deg, #76dfff, #8affc2);
 }
 
-#level-objective-progress::-moz-progress-bar {
+#level-objective-progress::-moz-progress-bar,
+#level-two-objective-progress::-moz-progress-bar {
   border-radius: 5px;
   background: linear-gradient(90deg, #76dfff, #8affc2);
 }
@@ -1152,7 +1167,13 @@ h1 {
   display: none;
 }
 
-.level-completion {
+.level-two-objectives[hidden],
+.level-two-completion[hidden] {
+  display: none;
+}
+
+.level-completion,
+.level-two-completion {
   display: flex;
   align-items: center;
   gap: 11px;
@@ -1176,17 +1197,43 @@ h1 {
   box-shadow: 0 0 10px rgb(92 255 220 / 36%);
 }
 
-.level-completion strong {
+.level-completion strong,
+.level-two-completion strong {
   color: #b7ffe7;
   font-family: "DM Mono", monospace;
   font-size: 9px;
   letter-spacing: 0.1em;
 }
 
-.level-completion p {
+.level-completion p,
+.level-two-completion p {
   margin: 4px 0 0;
   color: #9cc9c1;
   font-size: 9px;
+}
+
+.start-level-two-button {
+  margin-top: 9px;
+  padding: 6px 9px;
+  border: 1px solid rgb(141 255 229 / 54%);
+  border-radius: 3px;
+  color: #b7ffe7;
+  background: rgb(5 42 46 / 84%);
+  font-family: "DM Mono", monospace;
+  font-size: 7px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.start-level-two-button:disabled {
+  color: #91b9ae;
+  background: rgb(11 34 39 / 84%);
+  cursor: default;
+}
+
+.start-level-two-button:focus-visible {
+  outline: 2px solid #78e1d0;
+  outline-offset: 2px;
 }
 
 @media (max-width: 520px) {
@@ -1254,7 +1301,8 @@ h1 {
     font-size: 8px;
   }
 
-  .level-objectives {
+  .level-objectives,
+  .level-two-objectives {
     gap: 11px;
     margin-top: 12px;
     padding: 13px;

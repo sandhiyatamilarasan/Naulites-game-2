@@ -52,7 +52,7 @@
 
           <section class="spectroscope-controls" aria-label="Two-node light dispersion controls">
             <div class="node-link-readout">
-              <span>LIGHT DISPERSION LINK</span>
+              <span id="node-link-label">LIGHT DISPERSION LINK</span>
               <strong id="node-link-status">OFFLINE</strong>
             </div>
             <div class="node-controls">
@@ -65,6 +65,16 @@
                 <span class="node-indicator" aria-hidden="true"></span>
                 <span class="node-name">NODE B</span>
                 <span class="node-state">IDLE</span>
+              </button>
+              <button class="node-toggle level-two-node" type="button" data-node-index="2" aria-pressed="false" hidden>
+                <span class="node-indicator" aria-hidden="true"></span>
+                <span class="node-name">NODE C</span>
+                <span class="node-state">LOCKED</span>
+              </button>
+              <button class="node-toggle level-two-node" type="button" data-node-index="3" aria-pressed="false" hidden>
+                <span class="node-indicator" aria-hidden="true"></span>
+                <span class="node-name">NODE D</span>
+                <span class="node-state">LOCKED</span>
               </button>
             </div>
             <p class="dispersion-status" id="dispersion-status" aria-live="polite">Activate both nodes to connect the light path.</p>
@@ -223,6 +233,39 @@
           <div>
             <strong>LEVEL 1 COMPLETE</strong>
             <p>The spectral path is stable. All three elemental locks are resolved.</p>
+            <button class="start-level-two-button" id="start-level-two" type="button">BEGIN LEVEL 2</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="level-two-objectives" id="level-two-objectives" aria-labelledby="level-two-heading" hidden>
+        <div class="level-objectives-heading">
+          <div>
+            <p class="eyebrow">LEVEL 02 · THE FOUR-NODE ARRAY</p>
+            <h2 id="level-two-heading">Multi-node objectives</h2>
+          </div>
+          <div class="level-progress">
+            <span id="level-two-objective-count">0 / 2 COMPLETE</span>
+            <progress id="level-two-objective-progress" max="2" value="0" aria-label="Level 2 objective progress"></progress>
+          </div>
+        </div>
+        <ol class="level-objective-list">
+          <li data-level-two-objective="node-chain">
+            <span class="objective-number" aria-hidden="true">01</span>
+            <span class="objective-copy"><strong>Build the four-node chain</strong><small>Activate Nodes A, B, C, and D in order</small></span>
+            <span class="objective-state">INCOMPLETE</span>
+          </li>
+          <li data-level-two-objective="array-dispersion">
+            <span class="objective-number" aria-hidden="true">02</span>
+            <span class="objective-copy"><strong>Run multi-node dispersion</strong><small>Send light through the connected array</small></span>
+            <span class="objective-state">INCOMPLETE</span>
+          </li>
+        </ol>
+        <div class="level-two-completion" id="level-two-completion" role="status" aria-live="polite" aria-atomic="true" hidden>
+          <span class="completion-signal" aria-hidden="true">✓</span>
+          <div>
+            <strong>LEVEL 2 ARRAY COMPLETE</strong>
+            <p>All four nodes are linked and the multi-node spectrum is stable.</p>
           </div>
         </div>
       </section>
