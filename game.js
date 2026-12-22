@@ -6,11 +6,14 @@ const objectDescription = document.querySelector("#object-description");
 const equipmentPanel = document.querySelector("#equipment-panel");
 const equipmentStatus = document.querySelector("#equipment-status");
 const equipmentClose = document.querySelector("#equipment-close");
+const nodeLinkStatus = document.querySelector("#node-link-status");
+const dispersionStatus = document.querySelector("#dispersion-status");
 const ballastValue = document.querySelector("#ballast-value");
 const ballastLevelDisplay = document.querySelector("#ballast-level");
 const ballastDecrease = document.querySelector("#ballast-decrease");
 const ballastIncrease = document.querySelector("#ballast-increase");
 const chamberButtons = Array.from(document.querySelectorAll(".chamber-toggle"));
+const nodeButtons = Array.from(document.querySelectorAll(".node-toggle"));
 
 const interactiveObjects = [
   {
@@ -76,6 +79,22 @@ const interactiveObjects = [
     size: 0.14,
     hitRadius: 0.13,
   },
+  {
+    id: "spectroscope-node-a",
+    name: "Spectroscope Node A",
+    description: "Light-dispersion input node.",
+    type: "spectroscope-node",
+    nodeIndex: 0,
+    hitRadius: 0.03,
+  },
+  {
+    id: "spectroscope-node-b",
+    name: "Spectroscope Node B",
+    description: "Light-dispersion receiver node.",
+    type: "spectroscope-node",
+    nodeIndex: 1,
+    hitRadius: 0.03,
+  },
 ];
 
 const movementCodes = new Set([
@@ -91,6 +110,7 @@ const movementCodes = new Set([
 const pressedKeys = new Set();
 const submersible = { x: 0.5, y: 0.46, velocityX: 0, velocityY: 0, angle: 0 };
 const chamberActive = [false, false];
+const spectroscopeNodes = [false, false];
 let ballastSetting = 2;
 let selectedObjectId = null;
 let hoveredObjectId = null;
@@ -258,9 +278,9 @@ function findInteractiveObject(x, y) {
   let closestDistance = Infinity;
 
   interactiveObjects.forEach((object) => {
-    const centerY = getInteractiveObjectCenterY(object);
-    const distanceX = (x - object.x) * viewportWidth;
-    const distanceY = (y - centerY) * viewportHeight;
+    const position = getInteractiveObjectPosition(object);
+    const distanceX = (x - position.x) * viewportWidth;
+    const distanceY = (y - position.y) * viewportHeight;
     const distance = Math.hypot(distanceX, distanceY);
     if (distance <= object.hitRadius * viewportHeight && distance < closestDistance) {
       closestObject = object;
@@ -271,14 +291,25 @@ function findInteractiveObject(x, y) {
   return closestObject;
 }
 
-function getInteractiveObjectCenterY(object) {
+function getInteractiveObjectPosition(object) {
+  if (object.type === "spectroscope-node") {
+    const station = interactiveObjects.find((entry) => entry.type === "equipment");
+    const unit = Math.min(viewportWidth, viewportHeight) * 0.14;
+    const direction = object.nodeIndex === 0 ? -1 : 1;
+    return {
+      x: station.x + (direction * unit * 0.68) / viewportWidth,
+      y: station.y + (unit * 0.18) / viewportHeight,
+    };
+  }
+
+  let y = object.y;
   if (object.type === "vent") {
-    return object.y - object.size * 0.48;
+    y -= object.size * 0.48;
   }
   if (object.type === "rock") {
-    return object.y - object.size * 0.35;
+    y -= object.size * 0.35;
   }
-  return object.y;
+  return { x: object.x, y };
 }
 
 function showSelectedObject(object) {
@@ -301,6 +332,21 @@ function handleCanvasClick(event) {
       selectedObjectId = object.id;
       objectName.textContent = "SPECTROSCOPE OUT OF RANGE";
       objectDescription.textContent = "Move closer to the station before opening its controls.";
+    }
+    drawScene();
+    return;
+  }
+
+  if (object && object.type === "spectroscope-node") {
+    if (isNearEquipment()) {
+      toggleSpectroscopeNode(object.nodeIndex);
+      selectedObjectId = object.id;
+      updateSpectroscopeNodeReadout(object);
+    } else {
+      closeEquipmentPanel();
+      selectedObjectId = object.id;
+      objectName.textContent = "SPECTROSCOPE OUT OF RANGE";
+      objectDescription.textContent = "Move closer to the station before activating its nodes.";
     }
     drawScene();
     return;
@@ -341,10 +387,22 @@ function closeEquipmentPanel() {
 
 function updateEquipmentRange() {
   const equipment = interactiveObjects.find((object) => object.type === "equipment");
+  const selectedNode = interactiveObjects.find(
+    (object) => object.id === selectedObjectId && object.type === "spectroscope-node"
+  );
   const inRange = isNearEquipment();
 
   if (equipmentOpen && !inRange) {
     closeEquipmentPanel();
+  }
+  if (selectedNode) {
+    if (inRange) {
+      updateSpectroscopeNodeReadout(selectedNode);
+    } else if (objectName.textContent !== "SPECTROSCOPE OUT OF RANGE") {
+      objectName.textContent = "SPECTROSCOPE OUT OF RANGE";
+      objectDescription.textContent = "Move closer to the station before activating its nodes.";
+    }
+    return;
   }
   if (selectedObjectId !== equipment.id) {
     return;
@@ -378,6 +436,50 @@ function updateEquipmentControls() {
   const activeCount = chamberActive.filter(Boolean).length;
   equipmentStatus.textContent =
     `Ballast ${ballastLabels[ballastSetting].toLowerCase()} · ${activeCount} chamber${activeCount === 1 ? "" : "s"} active`;
+  updateSpectroscopeControls();
+}
+
+function updateSpectroscopeControls() {
+  const activeCount = spectroscopeNodes.filter(Boolean).length;
+  nodeLinkStatus.textContent = activeCount === 2 ? "CONNECTED" : activeCount === 1 ? "PARTIAL" : "OFFLINE";
+  nodeLinkStatus.classList.toggle("is-connected", activeCount === 2);
+  dispersionStatus.textContent =
+    activeCount === 2
+      ? "LIGHT PATH CONNECTED · DISPERSION ACTIVE"
+      : activeCount === 1
+        ? "ONE NODE ACTIVE · WAITING FOR LINK"
+        : "ACTIVATE BOTH NODES TO CONNECT THE LIGHT PATH";
+
+  nodeButtons.forEach((button, index) => {
+    button.setAttribute("aria-pressed", String(spectroscopeNodes[index]));
+    button.classList.toggle("is-active", spectroscopeNodes[index]);
+    button.querySelector(".node-state").textContent = spectroscopeNodes[index] ? "ACTIVE" : "IDLE";
+  });
+}
+
+function updateSpectroscopeNodeReadout(object) {
+  const letter = object.nodeIndex === 0 ? "A" : "B";
+  const active = spectroscopeNodes[object.nodeIndex];
+  const connected = spectroscopeNodes.every(Boolean);
+  const name = `SPECTROSCOPE NODE ${letter} ${active ? "ACTIVE" : "IDLE"}`;
+  const description = connected
+    ? "Both nodes are linked; the dispersion path is active."
+    : active
+      ? "Node active. Activate the other node to connect the light path."
+      : "Node idle. Activate both nodes to enable light dispersion.";
+  if (objectName.textContent !== name) {
+    objectName.textContent = name;
+    objectDescription.textContent = description;
+  }
+}
+
+function toggleSpectroscopeNode(index) {
+  if (!isNearEquipment()) {
+    return;
+  }
+  spectroscopeNodes[index] = !spectroscopeNodes[index];
+  updateSpectroscopeControls();
+  drawScene();
 }
 
 function changeBallast(amount) {
@@ -423,8 +525,9 @@ function drawObjectMarkers(width, height) {
       return;
     }
 
-    const centerX = object.x * width;
-    const centerY = getInteractiveObjectCenterY(object) * height;
+    const position = getInteractiveObjectPosition(object);
+    const centerX = position.x * width;
+    const centerY = position.y * height;
     const radius = object.hitRadius * height * 0.78;
     const selected = object.id === selectedObjectId;
     context.save();
@@ -524,6 +627,9 @@ ballastDecrease.addEventListener("click", () => changeBallast(-1));
 ballastIncrease.addEventListener("click", () => changeBallast(1));
 chamberButtons.forEach((button) => {
   button.addEventListener("click", () => toggleChamber(button));
+});
+nodeButtons.forEach((button) => {
+  button.addEventListener("click", () => toggleSpectroscopeNode(Number(button.dataset.nodeIndex)));
 });
 window.addEventListener("resize", resizeCanvas);
 updateEquipmentControls();
@@ -944,6 +1050,7 @@ function drawEquipment(width, height) {
 
   drawEquipmentChamber(-size * 0.56, chamberActive[0], size);
   drawEquipmentChamber(size * 0.56, chamberActive[1], size);
+  drawSpectroscopeLink(size);
 
   const lens = context.createRadialGradient(0, -size * 0.1, size * 0.02, 0, -size * 0.1, size * 0.28);
   lens.addColorStop(0, "#dbfff5");
@@ -959,6 +1066,10 @@ function drawEquipment(width, height) {
   context.strokeStyle = "rgba(205, 255, 242, 0.85)";
   context.lineWidth = Math.max(1, size * 0.035);
   context.stroke();
+  drawEquipmentLinkStatus(size);
+  drawSpectralDispersion(size);
+  drawSpectroscopeNode(0, size);
+  drawSpectroscopeNode(1, size);
 
   context.font = `500 ${Math.max(6, size * 0.105)}px "DM Mono", monospace`;
   context.textAlign = "center";
@@ -980,6 +1091,125 @@ function drawEquipment(width, height) {
   context.fillStyle = inRange ? "#76e5d4" : "rgba(144, 187, 194, 0.72)";
   context.font = `400 ${Math.max(6, size * 0.095)}px "DM Mono", monospace`;
   context.fillText(inRange ? "CLICK TO OPERATE" : "SPECTROSCOPE STATION", x, y - size * 1.02);
+}
+
+function drawEquipmentLinkStatus(size) {
+  const activeCount = spectroscopeNodes.filter(Boolean).length;
+  const label = activeCount === 2 ? "LINK ON" : activeCount === 1 ? "LINK WAIT" : "LINK OFF";
+  context.save();
+  context.font = `500 ${Math.max(6, size * 0.085)}px "DM Mono", monospace`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillStyle = activeCount === 2
+    ? "#9dffe7"
+    : activeCount === 1
+      ? "#94d5d0"
+      : "rgba(140, 180, 187, 0.75)";
+  context.fillText(label, 0, -size * 0.38);
+  context.restore();
+}
+
+function drawSpectroscopeLink(size) {
+  const nodeOffset = size * 0.68;
+  const nodeY = size * 0.18;
+  const activeCount = spectroscopeNodes.filter(Boolean).length;
+  context.save();
+  context.beginPath();
+  context.moveTo(-nodeOffset, nodeY);
+  context.lineTo(nodeOffset, nodeY);
+  context.lineWidth = Math.max(1, size * 0.055);
+  context.strokeStyle = "rgba(98, 144, 155, 0.36)";
+  context.stroke();
+
+  if (activeCount === 1) {
+    const activeX = spectroscopeNodes[0] ? -nodeOffset : nodeOffset;
+    const partialLink = context.createLinearGradient(activeX, nodeY, 0, nodeY);
+    partialLink.addColorStop(0, "rgba(91, 255, 226, 0.95)");
+    partialLink.addColorStop(1, "rgba(91, 255, 226, 0.2)");
+    context.beginPath();
+    context.moveTo(activeX, nodeY);
+    context.lineTo(0, nodeY);
+    context.strokeStyle = partialLink;
+    context.shadowColor = "#62ffe5";
+    context.shadowBlur = size * 0.25;
+    context.stroke();
+  } else if (activeCount === 2) {
+    const fullLink = context.createLinearGradient(-nodeOffset, nodeY, nodeOffset, nodeY);
+    fullLink.addColorStop(0, "#5fffe1");
+    fullLink.addColorStop(0.5, "#e0fff3");
+    fullLink.addColorStop(1, "#62dfff");
+    context.beginPath();
+    context.moveTo(-nodeOffset, nodeY);
+    context.lineTo(nodeOffset, nodeY);
+    context.strokeStyle = fullLink;
+    context.shadowColor = "#62ffe5";
+    context.shadowBlur = size * 0.32;
+    context.stroke();
+  }
+  context.restore();
+}
+
+function drawSpectroscopeNode(index, size) {
+  const active = spectroscopeNodes[index];
+  const x = (index === 0 ? -1 : 1) * size * 0.68;
+  const y = size * 0.18;
+  const radius = size * 0.13;
+
+  context.save();
+  const glow = context.createRadialGradient(x, y, 0, x, y, radius * 2.4);
+  glow.addColorStop(0, active ? "rgba(112, 255, 229, 0.72)" : "rgba(91, 178, 191, 0.12)");
+  glow.addColorStop(1, "rgba(61, 180, 193, 0)");
+  context.fillStyle = glow;
+  context.fillRect(x - radius * 2.4, y - radius * 2.4, radius * 4.8, radius * 4.8);
+
+  context.beginPath();
+  context.arc(x, y, radius, 0, Math.PI * 2);
+  context.fillStyle = active ? "#48d9cb" : "#1c4351";
+  context.fill();
+  context.strokeStyle = active ? "#c4fff1" : "rgba(119, 190, 197, 0.75)";
+  context.lineWidth = Math.max(1, size * 0.025);
+  context.shadowColor = active ? "#5effe1" : "transparent";
+  context.shadowBlur = active ? size * 0.3 : 0;
+  context.stroke();
+
+  context.beginPath();
+  context.arc(x, y, radius * 0.36, 0, Math.PI * 2);
+  context.fillStyle = active ? "#effff7" : "#7198a0";
+  context.fill();
+
+  context.font = `500 ${Math.max(6, size * 0.1)}px "DM Mono", monospace`;
+  context.textBaseline = "middle";
+  context.textAlign = index === 0 ? "right" : "left";
+  context.fillStyle = active ? "#c8fff2" : "rgba(162, 202, 207, 0.82)";
+  context.fillText(index === 0 ? "A" : "B", x + (index === 0 ? -1 : 1) * radius * 1.7, y);
+  context.restore();
+}
+
+function drawSpectralDispersion(size) {
+  if (!spectroscopeNodes.every(Boolean)) {
+    return;
+  }
+
+  const rays = [
+    { x: 1.42, y: -0.62, color: "rgba(102, 235, 255, 0.88)" },
+    { x: 1.5, y: -0.28, color: "rgba(120, 255, 218, 0.92)" },
+    { x: 1.52, y: 0.08, color: "rgba(219, 255, 146, 0.82)" },
+    { x: 1.4, y: 0.42, color: "rgba(207, 151, 255, 0.78)" },
+  ];
+
+  context.save();
+  context.globalCompositeOperation = "screen";
+  context.lineWidth = Math.max(1, size * 0.022);
+  context.shadowBlur = size * 0.2;
+  rays.forEach((ray) => {
+    context.beginPath();
+    context.moveTo(size * 0.16, -size * 0.1);
+    context.lineTo(size * ray.x, size * ray.y);
+    context.strokeStyle = ray.color;
+    context.shadowColor = ray.color;
+    context.stroke();
+  });
+  context.restore();
 }
 
 function drawEquipmentChamber(x, active, size) {

@@ -17,7 +17,7 @@
       </header>
 
       <section class="viewport" aria-label="Underwater game scene">
-        <canvas id="game-canvas" tabindex="0" aria-label="A navigable hydrothermal vent trench. Use WASD or the arrow keys to move and click nearby equipment to operate it.">
+        <canvas id="game-canvas" tabindex="0" aria-label="A navigable hydrothermal vent trench. Use WASD or the arrow keys to move, approach the spectroscope station, and activate its two nodes.">
           Your browser does not support the HTML canvas.
         </canvas>
         <div class="object-readout" aria-live="polite" aria-atomic="true">
@@ -33,6 +33,26 @@
             </div>
             <button class="panel-close" id="equipment-close" type="button" aria-label="Close equipment controls">×</button>
           </div>
+
+          <section class="spectroscope-controls" aria-label="Two-node light dispersion controls">
+            <div class="node-link-readout">
+              <span>LIGHT DISPERSION LINK</span>
+              <strong id="node-link-status">OFFLINE</strong>
+            </div>
+            <div class="node-controls">
+              <button class="node-toggle" type="button" data-node-index="0" aria-pressed="false">
+                <span class="node-indicator" aria-hidden="true"></span>
+                <span class="node-name">NODE A</span>
+                <span class="node-state">IDLE</span>
+              </button>
+              <button class="node-toggle" type="button" data-node-index="1" aria-pressed="false">
+                <span class="node-indicator" aria-hidden="true"></span>
+                <span class="node-name">NODE B</span>
+                <span class="node-state">IDLE</span>
+              </button>
+            </div>
+            <p class="dispersion-status" id="dispersion-status" aria-live="polite">Activate both nodes to connect the light path.</p>
+          </section>
 
           <div class="chamber-controls" aria-label="Sample chambers">
             <button class="chamber-toggle" type="button" data-chamber-index="0" aria-pressed="false">
