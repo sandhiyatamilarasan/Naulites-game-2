@@ -101,6 +101,32 @@ h1 {
   display: none;
 }
 
+.interaction-feedback[hidden] {
+  display: none;
+}
+
+.interaction-feedback {
+  position: absolute;
+  z-index: 3;
+  bottom: 52px;
+  left: 50%;
+  max-width: calc(100% - 32px);
+  padding: 8px 11px;
+  border: 1px solid rgb(255 197 119 / 68%);
+  border-radius: 5px;
+  color: #ffe2b7;
+  background: rgb(28 24 24 / 92%);
+  box-shadow: 0 0 18px rgb(255 177 102 / 22%);
+  font-family: "DM Mono", monospace;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+  text-align: center;
+  text-wrap: balance;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
 .equipment-panel[hidden] {
   display: none;
 }

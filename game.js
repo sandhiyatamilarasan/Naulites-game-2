@@ -3,6 +3,7 @@ const context = canvas.getContext("2d");
 const viewport = document.querySelector(".viewport");
 const objectName = document.querySelector("#object-name");
 const objectDescription = document.querySelector("#object-description");
+const interactionFeedback = document.querySelector("#interaction-feedback");
 const equipmentPanel = document.querySelector("#equipment-panel");
 const equipmentStatus = document.querySelector("#equipment-status");
 const equipmentClose = document.querySelector("#equipment-close");
@@ -143,6 +144,8 @@ let lastProgressStage = -1;
 let selectedObjectId = null;
 let hoveredObjectId = null;
 let equipmentOpen = false;
+let collisionFeedbackTime = 0;
+let collisionObjectId = null;
 let viewportWidth = 0;
 let viewportHeight = 0;
 let previousFrameTime = 0;
@@ -166,6 +169,7 @@ function drawScene() {
   drawEquipment(width, height);
   drawObjectMarkers(width, height);
   drawSubmersible(width, height);
+  drawCollisionFeedback(width, height);
 }
 
 function resizeCanvas() {
@@ -196,8 +200,24 @@ function updateMovement(deltaTime) {
 
   submersible.velocityX += (targetVelocityX - submersible.velocityX) * response;
   submersible.velocityY += (targetVelocityY - submersible.velocityY) * response;
-  submersible.x += submersible.velocityX * deltaTime;
-  submersible.y += submersible.velocityY * deltaTime;
+  const playerRadius = Math.min(viewportWidth, viewportHeight) * 0.035;
+  const nextX = submersible.x + submersible.velocityX * deltaTime;
+  const horizontalCollision = findSolidCollision(nextX, submersible.y, playerRadius);
+  if (horizontalCollision) {
+    submersible.velocityX = 0;
+    showCollisionFeedback(horizontalCollision);
+  } else {
+    submersible.x = nextX;
+  }
+
+  const nextY = submersible.y + submersible.velocityY * deltaTime;
+  const verticalCollision = findSolidCollision(submersible.x, nextY, playerRadius);
+  if (verticalCollision) {
+    submersible.velocityY = 0;
+    showCollisionFeedback(verticalCollision);
+  } else {
+    submersible.y = nextY;
+  }
 
   const size = Math.min(viewportWidth, viewportHeight) * 0.07;
   const horizontalMargin = Math.min(0.12, size * 1.1 / viewportWidth);
@@ -219,6 +239,56 @@ function updateMovement(deltaTime) {
   }
 }
 
+function getSolidCollisionShape(object) {
+  if (object.type === "vent") {
+    return {
+      x: object.x,
+      y: object.y + object.size * 0.18,
+      radius: object.size * 0.8 * viewportHeight,
+    };
+  }
+  if (object.type === "rock") {
+    return {
+      x: object.x,
+      y: object.y,
+      radius: object.size * viewportHeight,
+    };
+  }
+  if (object.type === "equipment") {
+    return {
+      x: object.x,
+      y: object.y,
+      radius: Math.min(viewportWidth, viewportHeight) * 0.12,
+    };
+  }
+  return null;
+}
+
+function findSolidCollision(x, y, playerRadius) {
+  for (const object of interactiveObjects) {
+    const shape = getSolidCollisionShape(object);
+    if (!shape) {
+      continue;
+    }
+    const distanceX = (x - shape.x) * viewportWidth;
+    const distanceY = (y - shape.y) * viewportHeight;
+    if (Math.hypot(distanceX, distanceY) < playerRadius + shape.radius) {
+      return object;
+    }
+  }
+  return null;
+}
+
+function showCollisionFeedback(object) {
+  collisionObjectId = object.id;
+  collisionFeedbackTime = 0.8;
+  const message = `HULL CONTACT · ${object.name.toUpperCase()}`;
+  if (interactionFeedback.textContent !== message) {
+    interactionFeedback.textContent = message;
+  }
+  interactionFeedback.hidden = false;
+}
+
 function gameLoop(timestamp) {
   animationFrameId = null;
   const deltaTime = previousFrameTime
@@ -230,13 +300,18 @@ function gameLoop(timestamp) {
     updateMovement(deltaTime);
     updateEquipmentRange();
     updateLightDispersion(deltaTime);
+    collisionFeedbackTime = Math.max(0, collisionFeedbackTime - deltaTime);
+    if (collisionFeedbackTime === 0) {
+      interactionFeedback.hidden = true;
+      collisionObjectId = null;
+    }
     drawScene();
   }
 
   if (pressedKeys.size || Math.hypot(
     submersible.velocityX * viewportWidth,
     submersible.velocityY * viewportHeight
-  ) > 0.8 || lightEmissionActive) {
+  ) > 0.8 || lightEmissionActive || collisionFeedbackTime > 0) {
     requestGameLoop();
   } else {
     submersible.velocityX = 0;
@@ -1022,6 +1097,45 @@ function drawTrenchFloor(width, height) {
   context.closePath();
   context.fillStyle = "rgba(1, 8, 17, 0.72)";
   context.fill();
+}
+
+function drawCollisionFeedback(width, height) {
+  if (collisionFeedbackTime <= 0) {
+    return;
+  }
+  const size = Math.min(width, height) * 0.07;
+  const x = submersible.x * width;
+  const y = submersible.y * height;
+  const pulse = 0.7 + (0.8 - collisionFeedbackTime) * 0.35;
+  context.save();
+  context.beginPath();
+  context.arc(x, y, size * pulse, 0, Math.PI * 2);
+  context.setLineDash([Math.max(2, size * 0.12), Math.max(2, size * 0.1)]);
+  context.lineWidth = Math.max(1.5, size * 0.06);
+  context.strokeStyle = "rgba(255, 202, 132, 0.92)";
+  context.shadowColor = "#ffb76d";
+  context.shadowBlur = size * 0.42;
+  context.stroke();
+  context.restore();
+
+  const object = interactiveObjects.find((entry) => entry.id === collisionObjectId);
+  if (object) {
+    const shape = getSolidCollisionShape(object);
+    context.save();
+    context.beginPath();
+    context.arc(
+      shape.x * width,
+      shape.y * height,
+      Math.max(5, shape.radius * 0.18),
+      0,
+      Math.PI * 2
+    );
+    context.fillStyle = "rgba(255, 205, 143, 0.92)";
+    context.shadowColor = "#ffc17c";
+    context.shadowBlur = size * 0.6;
+    context.fill();
+    context.restore();
+  }
 }
 
 function drawVentField(width, height) {
