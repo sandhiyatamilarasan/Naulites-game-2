@@ -17,7 +17,7 @@
       </header>
 
       <section class="viewport" aria-label="Underwater game scene">
-        <canvas id="game-canvas" tabindex="0" aria-label="A navigable hydrothermal vent trench. Use WASD or the arrow keys to move, approach the spectroscope station, and activate its two nodes.">
+        <canvas id="game-canvas" tabindex="0" aria-label="A navigable hydrothermal vent trench. Use WASD or the arrow keys to move, press F to switch room friction, approach the spectroscope station, and activate its two nodes.">
           Your browser does not support the HTML canvas.
         </canvas>
         <div class="object-readout" aria-live="polite" aria-atomic="true">
@@ -30,6 +30,7 @@
           <span class="room-state-dot" aria-hidden="true"></span>
           <span class="room-state-label">ROOM PHYSICS</span>
           <strong id="room-state-display">HIGH FRICTION · QUICK BRAKING</strong>
+          <span class="room-state-shortcut">F · SWITCH MODE</span>
         </div>
         <aside class="equipment-panel" id="equipment-panel" aria-label="Chamber and ballast controls" hidden>
           <div class="equipment-panel-heading">

@@ -146,7 +146,7 @@ h1 {
 }
 
 .room-state-dot {
-  grid-row: span 2;
+  grid-row: span 3;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -165,6 +165,13 @@ h1 {
 .room-state-label {
   color: #78999b;
   font-size: 7px;
+}
+
+.room-state-shortcut {
+  color: #8ca9ac;
+  font-family: "DM Mono", monospace;
+  font-size: 6px;
+  letter-spacing: 0.06em;
 }
 
 .room-state-indicator strong {

@@ -349,6 +349,19 @@ function requestGameLoop() {
 
 function handleKeyDown(event) {
   if (
+    event.code === "KeyF" &&
+    !event.repeat &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    !isEditableTarget(event.target)
+  ) {
+    event.preventDefault();
+    toggleRoomFriction();
+    return;
+  }
+
+  if (
     !movementCodes.has(event.code) ||
     event.ctrlKey ||
     event.metaKey ||
@@ -574,8 +587,8 @@ function updateRoomFrictionControls() {
   roomFrictionControls.classList.toggle("is-zero-friction", isZeroFriction);
   roomFrictionStatus.textContent = isZeroFriction ? "ZERO FRICTION" : "HIGH FRICTION";
   roomFrictionDescription.textContent = isZeroFriction
-    ? "Momentum persists when thrust stops; steer to change direction."
-    : "Strong drag quickly slows the submersible when thrust stops.";
+    ? "Momentum persists after thrust stops. Press F to switch."
+    : "Strong drag quickly slows the submersible. Press F to switch.";
   roomFrictionToggle.textContent = isZeroFriction
     ? "SWITCH TO HIGH FRICTION"
     : "SWITCH TO ZERO FRICTION";
