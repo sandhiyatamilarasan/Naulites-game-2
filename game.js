@@ -4,6 +4,10 @@ const viewport = document.querySelector(".viewport");
 const objectName = document.querySelector("#object-name");
 const objectDescription = document.querySelector("#object-description");
 const interactionFeedback = document.querySelector("#interaction-feedback");
+const levelObjectiveCount = document.querySelector("#level-objective-count");
+const levelObjectiveProgress = document.querySelector("#level-objective-progress");
+const levelObjectiveItems = Array.from(document.querySelectorAll("[data-level-objective]"));
+const levelCompletion = document.querySelector("#level-completion");
 const roomStateIndicator = document.querySelector("#room-state-indicator");
 const roomStateDisplay = document.querySelector("#room-state-display");
 const roomFrictionControls = document.querySelector(".room-friction-controls");
@@ -40,6 +44,15 @@ const elementPatterns = [
   { id: "helium", name: "HELIUM", lines: [8, 27, 43, 61, 83, 96] },
   { id: "sodium", name: "SODIUM", lines: [58, 61] },
 ];
+
+const levelProgress = {
+  stationAccessed: false,
+  frictionModesUsed: new Set(["high-friction"]),
+  sampleChamberActivated: false,
+  nodesConnected: false,
+  lightBandsGenerated: false,
+  identifiedElements: new Set(),
+};
 
 const interactiveObjects = [
   {
@@ -153,6 +166,7 @@ let equipmentOpen = false;
 let collisionFeedbackTime = 0;
 let collisionObjectId = null;
 let roomFrictionMode = "high-friction";
+let levelComplete = false;
 let viewportWidth = 0;
 let viewportHeight = 0;
 let previousFrameTime = 0;
@@ -509,6 +523,8 @@ function openEquipmentPanel() {
   equipmentOpen = true;
   equipmentPanel.hidden = false;
   viewport.classList.add("equipment-active");
+  levelProgress.stationAccessed = true;
+  updateLevelObjectives();
   const equipment = interactiveObjects.find((object) => object.type === "equipment");
   selectedObjectId = equipment.id;
   objectName.textContent = equipment.name;
@@ -597,14 +613,46 @@ function updateRoomFrictionControls() {
 
 function toggleRoomFriction() {
   roomFrictionMode = roomFrictionMode === "high-friction" ? "zero-friction" : "high-friction";
+  levelProgress.frictionModesUsed.add(roomFrictionMode);
   updateRoomFrictionControls();
+  updateLevelObjectives();
   drawScene();
   requestGameLoop();
+}
+
+function updateLevelObjectives() {
+  const completedObjectives = {
+    "station-access": levelProgress.stationAccessed,
+    "friction-cycle": levelProgress.frictionModesUsed.size === 2,
+    "sample-chamber": levelProgress.sampleChamberActivated,
+    "node-link": levelProgress.nodesConnected,
+    "light-bands": levelProgress.lightBandsGenerated,
+    "element-locks": levelProgress.identifiedElements.size === elementPatterns.length,
+  };
+  let completedCount = 0;
+  levelObjectiveItems.forEach((item) => {
+    const completed = completedObjectives[item.dataset.levelObjective];
+    item.classList.toggle("is-complete", completed);
+    item.querySelector(".objective-state").textContent = completed ? "COMPLETE" : "INCOMPLETE";
+    if (completed) {
+      completedCount += 1;
+    }
+  });
+
+  levelObjectiveProgress.value = completedCount;
+  levelObjectiveCount.textContent = `${completedCount} / ${levelObjectiveItems.length} COMPLETE`;
+  if (completedCount === levelObjectiveItems.length && !levelComplete) {
+    levelComplete = true;
+    levelCompletion.hidden = false;
+  }
 }
 
 function updateSpectroscopeControls() {
   const activeCount = spectroscopeNodes.filter(Boolean).length;
   const connected = activeCount === 2;
+  if (connected) {
+    levelProgress.nodesConnected = true;
+  }
   nodeLinkStatus.textContent = activeCount === 2 ? "CONNECTED" : activeCount === 1 ? "PARTIAL" : "OFFLINE";
   nodeLinkStatus.classList.toggle("is-connected", connected);
   dispersionStatus.textContent =
@@ -650,6 +698,7 @@ function updateSpectroscopeControls() {
     spectralFeedback.textContent = "Nodes connected. Run dispersion to generate four bands.";
   }
   updateAbsorptionControls();
+  updateLevelObjectives();
 }
 
 function updateSpectralBandIndicators() {
@@ -694,7 +743,8 @@ function updateAbsorptionControls() {
   absorptionFeedback.textContent = absorptionFeedbackMessage;
   absorptionFeedback.classList.toggle("is-failure", absorptionFeedbackMessage.startsWith("Incorrect"));
   absorptionFeedback.classList.toggle("is-success", absorptionResolved);
-  nextSampleButton.hidden = !absorptionResolved;
+  nextSampleButton.hidden =
+    !absorptionResolved || levelProgress.identifiedElements.size === elementPatterns.length;
 
   elementLockButtons.forEach((button) => {
     const isCorrect = absorptionResolved && button.dataset.elementId === sample.id;
@@ -720,13 +770,19 @@ function matchElementLock(button) {
     absorptionFeedbackMessage = "Incorrect lock. Compare the absorption lines and try again.";
   } else {
     absorptionResolved = true;
+    levelProgress.identifiedElements.add(sample.id);
     absorptionFeedbackMessage = `Correct lock. ${sample.name} absorption pattern confirmed.`;
   }
   updateAbsorptionControls();
+  updateLevelObjectives();
 }
 
 function advanceAbsorptionSample() {
-  if (!absorptionResolved || !bandsGenerated) {
+  if (
+    !absorptionResolved ||
+    !bandsGenerated ||
+    levelProgress.identifiedElements.size === elementPatterns.length
+  ) {
     return;
   }
   absorptionSampleIndex = (absorptionSampleIndex + 1) % elementPatterns.length;
@@ -749,6 +805,7 @@ function updateLightDispersion(deltaTime) {
   if (dispersionProgress >= 1) {
     lightEmissionActive = false;
     bandsGenerated = true;
+    levelProgress.lightBandsGenerated = true;
     absorptionResolved = false;
     absorptionFeedbackMessage = "Compare the line pattern and select an elemental lock.";
     lastProgressStage = 4;
@@ -845,6 +902,9 @@ function toggleChamber(button) {
   }
   const index = Number(button.dataset.chamberIndex);
   chamberActive[index] = !chamberActive[index];
+  if (chamberActive[index]) {
+    levelProgress.sampleChamberActivated = true;
+  }
   updateEquipmentControls();
   drawScene();
 }

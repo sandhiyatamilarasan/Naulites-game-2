@@ -1013,6 +1013,182 @@ h1 {
   height: 5px;
 }
 
+.level-objectives {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+  padding: 18px;
+  border: 1px solid rgb(139 204 194 / 19%);
+  border-radius: 7px;
+  background: linear-gradient(145deg, rgb(8 31 42 / 92%), rgb(4 19 29 / 96%));
+  box-shadow: 0 12px 34px rgb(0 0 0 / 18%);
+}
+
+.level-objectives-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.level-objectives-heading .eyebrow {
+  margin-bottom: 6px;
+  font-size: 8px;
+}
+
+.level-objectives h2 {
+  margin: 0;
+  color: #e3f7f1;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.level-progress {
+  display: grid;
+  gap: 5px;
+  width: min(190px, 35%);
+  color: #8eadaf;
+  font-family: "DM Mono", monospace;
+  font-size: 7px;
+  letter-spacing: 0.08em;
+  text-align: right;
+}
+
+#level-objective-progress {
+  width: 100%;
+  height: 5px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 5px;
+  background: #102b38;
+  accent-color: #65edd7;
+}
+
+#level-objective-progress::-webkit-progress-bar {
+  border-radius: 5px;
+  background: #102b38;
+}
+
+#level-objective-progress::-webkit-progress-value {
+  border-radius: 5px;
+  background: linear-gradient(90deg, #76dfff, #8affc2);
+}
+
+#level-objective-progress::-moz-progress-bar {
+  border-radius: 5px;
+  background: linear-gradient(90deg, #76dfff, #8affc2);
+}
+
+.level-objective-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.level-objective-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 4px 8px;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid rgb(114 167 177 / 17%);
+  border-radius: 4px;
+  background: rgb(5 23 34 / 72%);
+}
+
+.objective-number {
+  grid-row: span 2;
+  color: #75a9a8;
+  font-family: "DM Mono", monospace;
+  font-size: 8px;
+}
+
+.objective-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.objective-copy strong {
+  color: #c1d9d7;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.objective-copy small {
+  color: #7f9b9e;
+  font-size: 8px;
+  line-height: 1.4;
+}
+
+.objective-state {
+  grid-column: 2;
+  color: #68878d;
+  font-family: "DM Mono", monospace;
+  font-size: 6px;
+  letter-spacing: 0.08em;
+}
+
+.level-objective-list li.is-complete {
+  border-color: rgb(104 224 192 / 36%);
+  background: linear-gradient(145deg, rgb(11 49 49 / 74%), rgb(5 28 37 / 82%));
+}
+
+.level-objective-list li.is-complete .objective-number,
+.level-objective-list li.is-complete .objective-state {
+  color: #8dffe5;
+}
+
+.level-objective-list li.is-complete .objective-copy strong {
+  color: #ddfff3;
+}
+
+.level-completion[hidden] {
+  display: none;
+}
+
+.level-completion {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px;
+  border: 1px solid rgb(123 255 191 / 48%);
+  border-radius: 5px;
+  background: linear-gradient(100deg, rgb(15 70 60 / 78%), rgb(8 39 48 / 92%));
+  box-shadow: 0 0 22px rgb(83 255 184 / 12%);
+}
+
+.completion-signal {
+  display: grid;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 1px solid #8dffe5;
+  border-radius: 50%;
+  color: #b7ffe7;
+  font-size: 13px;
+  box-shadow: 0 0 10px rgb(92 255 220 / 36%);
+}
+
+.level-completion strong {
+  color: #b7ffe7;
+  font-family: "DM Mono", monospace;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+}
+
+.level-completion p {
+  margin: 4px 0 0;
+  color: #9cc9c1;
+  font-size: 9px;
+}
+
 @media (max-width: 520px) {
   .game-shell {
     width: min(100% - 28px, 1120px);
@@ -1076,5 +1252,26 @@ h1 {
 
   .game-footer {
     font-size: 8px;
+  }
+
+  .level-objectives {
+    gap: 11px;
+    margin-top: 12px;
+    padding: 13px;
+  }
+
+  .level-objectives-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .level-progress {
+    width: 100%;
+    text-align: left;
+  }
+
+  .level-objective-list {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
