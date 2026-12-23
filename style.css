@@ -283,6 +283,120 @@ h1 {
   color: #ffb59e;
 }
 
+.reposition-indicator[hidden] {
+  display: none;
+}
+
+.reposition-indicator {
+  position: absolute;
+  z-index: 1;
+  top: 158px;
+  right: 18px;
+  display: grid;
+  gap: 6px;
+  min-width: 176px;
+  max-width: min(250px, calc(100% - 36px));
+  padding: 8px 10px;
+  border: 1px solid rgb(116 242 224 / 44%);
+  border-radius: 5px;
+  color: #c8fff4;
+  background: rgb(4 25 36 / 90%);
+  box-shadow: 0 0 18px rgb(74 238 214 / 12%);
+  pointer-events: none;
+}
+
+.reposition-indicator-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reposition-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #7effe6;
+  box-shadow: 0 0 9px rgb(92 255 224 / 80%);
+}
+
+.reposition-indicator-row > span:last-child {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.reposition-indicator strong,
+.reposition-indicator small {
+  font-family: "DM Mono", monospace;
+  letter-spacing: 0.06em;
+}
+
+.reposition-indicator strong {
+  color: #b7fff0;
+  font-size: 7px;
+  font-weight: 500;
+}
+
+.reposition-indicator small {
+  color: #8ccac2;
+  font-size: 6px;
+}
+
+.reposition-charge-track {
+  width: 100%;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgb(16 54 67 / 90%);
+}
+
+.reposition-charge-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #5fd8ff, #89ffe6);
+  box-shadow: 0 0 8px rgb(111 255 229 / 65%);
+  transform-origin: left center;
+  transition: opacity 0.15s ease;
+}
+
+.reposition-indicator.is-surging {
+  border-color: rgb(156 255 236 / 86%);
+  background: rgb(8 46 58 / 94%);
+  box-shadow: 0 0 22px rgb(95 255 230 / 28%);
+}
+
+.reposition-indicator.is-surging .reposition-dot {
+  background: #e7fff9;
+  box-shadow: 0 0 12px rgb(158 255 240 / 95%);
+}
+
+.reposition-indicator.is-surging small {
+  color: #dcfff7;
+}
+
+.reposition-indicator.is-recharging {
+  border-color: rgb(113 176 196 / 32%);
+  background: rgb(5 21 33 / 88%);
+  box-shadow: none;
+}
+
+.reposition-indicator.is-recharging .reposition-dot {
+  background: #6f9fb0;
+  box-shadow: none;
+}
+
+.reposition-indicator.is-recharging small {
+  color: #7ea1ab;
+}
+
+.reposition-indicator.is-recharging .reposition-charge-fill {
+  background: linear-gradient(90deg, #4b8ea8, #6fd5cf);
+  box-shadow: none;
+}
+
 .equipment-panel[hidden] {
   display: none;
 }
@@ -1063,6 +1177,16 @@ h1 {
   color: #4a8f8c;
 }
 
+.level-two-hint[hidden] {
+  display: none;
+}
+
+.level-two-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
 .depth-marker {
   position: absolute;
   right: 22px;
@@ -1355,6 +1479,15 @@ h1 {
     top: auto;
     right: 12px;
     bottom: 150px;
+    max-width: calc(100% - 24px);
+    padding: 7px 8px;
+  }
+
+  .reposition-indicator {
+    top: auto;
+    right: 12px;
+    bottom: 204px;
+    min-width: 0;
     max-width: calc(100% - 24px);
     padding: 7px 8px;
   }

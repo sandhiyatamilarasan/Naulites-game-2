@@ -16,6 +16,10 @@ const levelTwoObjectiveItems = Array.from(document.querySelectorAll("[data-level
 const levelTwoCompletion = document.querySelector("#level-two-completion");
 const depthHazardIndicator = document.querySelector("#depth-hazard-indicator");
 const depthHazardStatus = document.querySelector("#depth-hazard-status");
+const repositionIndicator = document.querySelector("#reposition-indicator");
+const repositionStatus = document.querySelector("#reposition-status");
+const repositionChargeFill = document.querySelector("#reposition-charge-fill");
+const levelTwoControlHint = document.querySelector("#level-two-control-hint");
 const roomStateIndicator = document.querySelector("#room-state-indicator");
 const roomStateDisplay = document.querySelector("#room-state-display");
 const roomFrictionControls = document.querySelector(".room-friction-controls");
@@ -198,8 +202,27 @@ const movementCodes = new Set([
   "KeyS",
   "KeyD",
 ]);
+const SURGE_DURATION = 0.22;
+const SURGE_COOLDOWN = 0.85;
+const SURGE_BUFFER_WINDOW = 0.16;
+const SURGE_PEAK_SPEED_MULTIPLIER = 3.5;
+const SURGE_TRAIL_MAX_AGE = 0.26;
 const pressedKeys = new Set();
 const submersible = { x: 0.5, y: 0.46, velocityX: 0, velocityY: 0, angle: 0 };
+const repositionState = {
+  active: false,
+  elapsed: 0,
+  cooldown: 0,
+  buffered: 0,
+  bufferedTarget: null,
+  dirX: 1,
+  dirY: 0,
+  distanceScale: 1,
+  originX: 0.5,
+  originY: 0.46,
+  ringTime: 0,
+};
+const repositionTrail = [];
 const chamberActive = [false, false];
 const spectroscopeNodes = [false, false, false, false];
 let ballastSetting = 2;
@@ -251,6 +274,7 @@ function drawScene() {
   drawVignette(width, height);
   drawEquipment(width, height);
   drawObjectMarkers(width, height);
+  drawSurgeEffects(width, height);
   drawSubmersible(width, height);
   drawCollisionFeedback(width, height);
 }
@@ -266,70 +290,285 @@ function resizeCanvas() {
   drawScene();
 }
 
-function updateMovement(deltaTime) {
+function getMovementInputVector() {
   const horizontal =
     Number(pressedKeys.has("ArrowRight") || pressedKeys.has("KeyD")) -
     Number(pressedKeys.has("ArrowLeft") || pressedKeys.has("KeyA"));
   const vertical =
     Number(pressedKeys.has("ArrowDown") || pressedKeys.has("KeyS")) -
     Number(pressedKeys.has("ArrowUp") || pressedKeys.has("KeyW"));
-  const directionLength = Math.hypot(horizontal, vertical) || 1;
-  const movementSpeed = Math.min(viewportWidth, viewportHeight) * 0.72;
-  const targetVelocityX = (horizontal / directionLength) * movementSpeed / viewportWidth;
-  const ballastDrift = (ballastSetting - 2) * movementSpeed * 0.1;
-  const targetVelocityY =
-    ((vertical / directionLength) * movementSpeed + ballastDrift) / viewportHeight;
-  if (roomFrictionMode === "high-friction") {
-    const response = 1 - Math.exp(-18 * deltaTime);
-    submersible.velocityX += (targetVelocityX - submersible.velocityX) * response;
-    submersible.velocityY += (targetVelocityY - submersible.velocityY) * response;
-  } else {
-    const acceleration = movementSpeed * 2.4 * deltaTime;
-    submersible.velocityX += (horizontal / directionLength) * acceleration / viewportWidth;
-    submersible.velocityY +=
-      ((vertical / directionLength) * acceleration + ballastDrift * deltaTime) / viewportHeight;
-    const velocityXInPixels = submersible.velocityX * viewportWidth;
-    const velocityYInPixels = submersible.velocityY * viewportHeight;
-    const speed = Math.hypot(velocityXInPixels, velocityYInPixels);
-    if (speed > movementSpeed) {
-      const speedScale = movementSpeed / speed;
-      submersible.velocityX *= speedScale;
-      submersible.velocityY *= speedScale;
+  const length = Math.hypot(horizontal, vertical);
+  return { horizontal, vertical, length };
+}
+
+function rotateAngleToward(currentAngle, targetAngle, rate, deltaTime) {
+  const delta = Math.atan2(
+    Math.sin(targetAngle - currentAngle),
+    Math.cos(targetAngle - currentAngle),
+  );
+  return currentAngle + delta * (1 - Math.exp(-rate * deltaTime));
+}
+
+function getSurgeDirection(targetPoint) {
+  const minDim = Math.min(viewportWidth, viewportHeight);
+  if (targetPoint) {
+    const dxPx = (targetPoint.x - submersible.x) * viewportWidth;
+    const dyPx = (targetPoint.y - submersible.y) * viewportHeight;
+    const distancePx = Math.hypot(dxPx, dyPx);
+    if (distancePx >= 8) {
+      const distanceScale = Math.max(0.5, Math.min(1, distancePx / (minDim * 0.32)));
+      return {
+        dirX: dxPx / distancePx,
+        dirY: dyPx / distancePx,
+        distanceScale,
+      };
     }
   }
-  const playerRadius = Math.min(viewportWidth, viewportHeight) * 0.035;
-  const nextX = submersible.x + submersible.velocityX * deltaTime;
-  const horizontalCollision = findSolidCollision(nextX, submersible.y, playerRadius);
-  if (horizontalCollision) {
-    submersible.velocityX = 0;
-    showCollisionFeedback(horizontalCollision);
-  } else {
-    submersible.x = nextX;
+
+  const input = getMovementInputVector();
+  if (input.length > 0) {
+    return {
+      dirX: input.horizontal / input.length,
+      dirY: input.vertical / input.length,
+      distanceScale: 1,
+    };
   }
 
-  const nextY = submersible.y + submersible.velocityY * deltaTime;
-  const verticalCollision = findSolidCollision(submersible.x, nextY, playerRadius);
-  if (verticalCollision) {
-    submersible.velocityY = 0;
-    showCollisionFeedback(verticalCollision);
-  } else {
-    submersible.y = nextY;
+  const pixelVelocityX = submersible.velocityX * viewportWidth;
+  const pixelVelocityY = submersible.velocityY * viewportHeight;
+  const speedPx = Math.hypot(pixelVelocityX, pixelVelocityY);
+  if (speedPx > 8) {
+    return {
+      dirX: pixelVelocityX / speedPx,
+      dirY: pixelVelocityY / speedPx,
+      distanceScale: 1,
+    };
   }
+
+  return {
+    dirX: Math.cos(submersible.angle),
+    dirY: Math.sin(submersible.angle),
+    distanceScale: 1,
+  };
+}
+
+function triggerRapidReposition(targetPoint = null) {
+  if (currentLevel !== 2 || viewportWidth <= 0 || viewportHeight <= 0) {
+    return false;
+  }
+
+  if (repositionState.active || repositionState.cooldown > 0) {
+    repositionState.buffered = SURGE_BUFFER_WINDOW;
+    repositionState.bufferedTarget = targetPoint;
+    return false;
+  }
+
+  const { dirX, dirY, distanceScale } = getSurgeDirection(targetPoint);
+  const movementSpeed = Math.min(viewportWidth, viewportHeight) * 0.72;
+  const initialSpeedPx = movementSpeed * SURGE_PEAK_SPEED_MULTIPLIER * distanceScale;
+
+  repositionState.active = true;
+  repositionState.elapsed = 0;
+  repositionState.buffered = 0;
+  repositionState.bufferedTarget = null;
+  repositionState.dirX = dirX;
+  repositionState.dirY = dirY;
+  repositionState.distanceScale = distanceScale;
+  repositionState.originX = submersible.x;
+  repositionState.originY = submersible.y;
+  repositionState.ringTime = 0.28;
+
+  submersible.velocityX = (dirX * initialSpeedPx) / viewportWidth;
+  submersible.velocityY = (dirY * initialSpeedPx) / viewportHeight;
+  repositionTrail.push({
+    x: submersible.x,
+    y: submersible.y,
+    angle: submersible.angle,
+    age: 0,
+  });
+
+  updateRepositionIndicator();
+  requestGameLoop();
+  return true;
+}
+
+function updateRepositionIndicator() {
+  if (!repositionIndicator) {
+    return;
+  }
+  const active = repositionState.active;
+  const recharging = !active && repositionState.cooldown > 0;
+  const chargeRatio = active
+    ? Math.max(0, 1 - repositionState.elapsed / SURGE_DURATION)
+    : recharging
+      ? Math.max(0, Math.min(1, 1 - repositionState.cooldown / SURGE_COOLDOWN))
+      : 1;
+
+  repositionIndicator.classList.toggle("is-surging", active);
+  repositionIndicator.classList.toggle("is-recharging", recharging);
+  repositionIndicator.classList.toggle("is-ready", !active && !recharging);
+  repositionChargeFill.style.transform = `scaleX(${chargeRatio.toFixed(3)})`;
+
+  if (active) {
+    repositionStatus.textContent = "SURGING · EVADING GRADIENT";
+  } else if (recharging) {
+    repositionStatus.textContent = `RECHARGING · ${Math.round(chargeRatio * 100)}%`;
+  } else {
+    repositionStatus.textContent = "READY · SPACE / SHIFT / R-CLICK";
+  }
+}
+
+function updateRepositionState(deltaTime, movementSpeed) {
+  repositionState.ringTime = Math.max(0, repositionState.ringTime - deltaTime);
+
+  for (let index = repositionTrail.length - 1; index >= 0; index -= 1) {
+    repositionTrail[index].age += deltaTime;
+    if (repositionTrail[index].age >= SURGE_TRAIL_MAX_AGE) {
+      repositionTrail.splice(index, 1);
+    }
+  }
+
+  if (repositionState.active) {
+    repositionState.elapsed += deltaTime;
+    const progress = Math.min(1, repositionState.elapsed / SURGE_DURATION);
+    const ease = 1 - Math.pow(progress, 1.8);
+    const surgeSpeedPx =
+      movementSpeed *
+      (1.1 + (SURGE_PEAK_SPEED_MULTIPLIER - 1.1) * ease) *
+      repositionState.distanceScale;
+    submersible.velocityX = (repositionState.dirX * surgeSpeedPx) / viewportWidth;
+    submersible.velocityY = (repositionState.dirY * surgeSpeedPx) / viewportHeight;
+
+    const lastTrail = repositionTrail[repositionTrail.length - 1];
+    const movedEnough =
+      !lastTrail ||
+      Math.hypot(
+        (submersible.x - lastTrail.x) * viewportWidth,
+        (submersible.y - lastTrail.y) * viewportHeight,
+      ) >= 6;
+    if (movedEnough) {
+      repositionTrail.push({
+        x: submersible.x,
+        y: submersible.y,
+        angle: submersible.angle,
+        age: 0,
+      });
+    }
+
+    if (repositionState.elapsed >= SURGE_DURATION) {
+      repositionState.active = false;
+      repositionState.cooldown = SURGE_COOLDOWN;
+      if (roomFrictionMode === "zero-friction") {
+        const handoffSpeedPx = Math.min(
+          movementSpeed,
+          Math.hypot(
+            submersible.velocityX * viewportWidth,
+            submersible.velocityY * viewportHeight,
+          ),
+        );
+        submersible.velocityX = (repositionState.dirX * handoffSpeedPx) / viewportWidth;
+        submersible.velocityY = (repositionState.dirY * handoffSpeedPx) / viewportHeight;
+      }
+    }
+    updateRepositionIndicator();
+    return;
+  }
+
+  if (repositionState.cooldown > 0) {
+    repositionState.cooldown = Math.max(0, repositionState.cooldown - deltaTime);
+    if (repositionState.buffered > 0) {
+      repositionState.buffered = Math.max(0, repositionState.buffered - deltaTime);
+      if (repositionState.cooldown === 0) {
+        const bufferedTarget = repositionState.bufferedTarget;
+        triggerRapidReposition(bufferedTarget);
+        return;
+      }
+    }
+    updateRepositionIndicator();
+  } else if (repositionState.buffered > 0) {
+    repositionState.buffered = Math.max(0, repositionState.buffered - deltaTime);
+  }
+}
+
+function integrateSubmersiblePosition(deltaTime, playerRadius) {
+  const displacementPx = Math.hypot(
+    submersible.velocityX * viewportWidth * deltaTime,
+    submersible.velocityY * viewportHeight * deltaTime,
+  );
+  const stepCount = Math.max(1, Math.ceil(displacementPx / Math.max(4, playerRadius * 0.45)));
+  const stepDelta = deltaTime / stepCount;
 
   const size = Math.min(viewportWidth, viewportHeight) * 0.07;
-  const horizontalMargin = Math.min(0.12, size * 1.1 / viewportWidth);
-  const verticalMargin = Math.min(0.12, size * 1.1 / viewportHeight);
-  submersible.x = Math.max(horizontalMargin, Math.min(1 - horizontalMargin, submersible.x));
-  submersible.y = Math.max(verticalMargin, Math.min(1 - verticalMargin, submersible.y));
+  const horizontalMargin = Math.min(0.12, (size * 1.1) / viewportWidth);
+  const verticalMargin = Math.min(0.12, (size * 1.1) / viewportHeight);
 
-  if (submersible.x === horizontalMargin || submersible.x === 1 - horizontalMargin) {
-    submersible.velocityX = 0;
+  for (let step = 0; step < stepCount; step += 1) {
+    const nextX = submersible.x + submersible.velocityX * stepDelta;
+    const horizontalCollision = findSolidCollision(nextX, submersible.y, playerRadius);
+    if (horizontalCollision) {
+      submersible.velocityX = 0;
+      showCollisionFeedback(horizontalCollision);
+    } else {
+      submersible.x = nextX;
+    }
+
+    const nextY = submersible.y + submersible.velocityY * stepDelta;
+    const verticalCollision = findSolidCollision(submersible.x, nextY, playerRadius);
+    if (verticalCollision) {
+      submersible.velocityY = 0;
+      showCollisionFeedback(verticalCollision);
+    } else {
+      submersible.y = nextY;
+    }
+
+    submersible.x = Math.max(horizontalMargin, Math.min(1 - horizontalMargin, submersible.x));
+    submersible.y = Math.max(verticalMargin, Math.min(1 - verticalMargin, submersible.y));
+
+    if (submersible.x === horizontalMargin || submersible.x === 1 - horizontalMargin) {
+      submersible.velocityX = 0;
+    }
+    if (submersible.y === verticalMargin || submersible.y === 1 - verticalMargin) {
+      submersible.velocityY = 0;
+    }
   }
-  if (submersible.y === verticalMargin || submersible.y === 1 - verticalMargin) {
-    submersible.velocityY = 0;
+}
+
+function updateMovement(deltaTime) {
+  const input = getMovementInputVector();
+  const directionLength = input.length || 1;
+  const movementSpeed = Math.min(viewportWidth, viewportHeight) * 0.72;
+  updateRepositionState(deltaTime, movementSpeed);
+
+  if (!repositionState.active) {
+    const targetVelocityX = (input.horizontal / directionLength) * movementSpeed / viewportWidth;
+    const ballastDrift = (ballastSetting - 2) * movementSpeed * 0.1;
+    const targetVelocityY =
+      ((input.vertical / directionLength) * movementSpeed + ballastDrift) / viewportHeight;
+    if (roomFrictionMode === "high-friction") {
+      const accelRate = input.length > 0 ? 20 : 16;
+      const response = 1 - Math.exp(-accelRate * deltaTime);
+      submersible.velocityX += (targetVelocityX - submersible.velocityX) * response;
+      submersible.velocityY += (targetVelocityY - submersible.velocityY) * response;
+    } else {
+      const acceleration = movementSpeed * 2.8 * deltaTime;
+      submersible.velocityX += (input.horizontal / directionLength) * acceleration / viewportWidth;
+      submersible.velocityY +=
+        ((input.vertical / directionLength) * acceleration + ballastDrift * deltaTime) / viewportHeight;
+      const velocityXInPixels = submersible.velocityX * viewportWidth;
+      const velocityYInPixels = submersible.velocityY * viewportHeight;
+      const speed = Math.hypot(velocityXInPixels, velocityYInPixels);
+      if (speed > movementSpeed) {
+        const speedScale = movementSpeed / speed;
+        submersible.velocityX *= speedScale;
+        submersible.velocityY *= speedScale;
+      }
+    }
   }
 
-  if (currentLevel === 2 && depthHazardCooldown <= 0) {
+  const playerRadius = Math.min(viewportWidth, viewportHeight) * 0.035;
+  integrateSubmersiblePosition(deltaTime, playerRadius);
+
+  if (!repositionState.active && currentLevel === 2 && depthHazardCooldown <= 0) {
     const hazardCollision = findDepthHazardCollision(
       submersible.x,
       submersible.y,
@@ -344,8 +583,15 @@ function updateMovement(deltaTime) {
 
   const pixelVelocityX = submersible.velocityX * viewportWidth;
   const pixelVelocityY = submersible.velocityY * viewportHeight;
-  if (Math.hypot(pixelVelocityX, pixelVelocityY) > 8) {
-    submersible.angle = Math.atan2(pixelVelocityY, pixelVelocityX);
+  if (repositionState.active) {
+    const surgeAngle = Math.atan2(repositionState.dirY, repositionState.dirX);
+    submersible.angle = rotateAngleToward(submersible.angle, surgeAngle, 28, deltaTime);
+  } else if (Math.hypot(pixelVelocityX, pixelVelocityY) > 6) {
+    const targetAngle = Math.atan2(pixelVelocityY, pixelVelocityX);
+    submersible.angle = rotateAngleToward(submersible.angle, targetAngle, 16, deltaTime);
+  } else if (input.length > 0) {
+    const targetAngle = Math.atan2(input.vertical, input.horizontal);
+    submersible.angle = rotateAngleToward(submersible.angle, targetAngle, 16, deltaTime);
   }
 }
 
@@ -492,7 +738,9 @@ function gameLoop(timestamp) {
   animationFrameId = null;
   const deltaTime = previousFrameTime
     ? Math.min((timestamp - previousFrameTime) / 1000, 0.05)
-    : 0;
+    : pressedKeys.size || repositionState.active
+      ? 1 / 60
+      : 0;
   previousFrameTime = timestamp;
 
   if (viewportWidth > 0 && viewportHeight > 0) {
@@ -511,10 +759,20 @@ function gameLoop(timestamp) {
     drawScene();
   }
 
-  if (pressedKeys.size || Math.hypot(
-    submersible.velocityX * viewportWidth,
-    submersible.velocityY * viewportHeight
-  )   > 0.8 || lightEmissionActive || collisionFeedbackTime > 0 || currentLevel === 2) {
+  if (
+    pressedKeys.size ||
+    Math.hypot(
+      submersible.velocityX * viewportWidth,
+      submersible.velocityY * viewportHeight,
+    ) > 0.8 ||
+    lightEmissionActive ||
+    collisionFeedbackTime > 0 ||
+    repositionState.active ||
+    repositionState.cooldown > 0 ||
+    repositionState.ringTime > 0 ||
+    repositionTrail.length > 0 ||
+    currentLevel === 2
+  ) {
     requestGameLoop();
   } else {
     submersible.velocityX = 0;
@@ -529,6 +787,13 @@ function requestGameLoop() {
   }
 }
 
+function isInteractiveControlTarget(target) {
+  return (
+    target instanceof HTMLElement &&
+    target.matches("button:not(:disabled), a[href], summary, [role='button']")
+  );
+}
+
 function handleKeyDown(event) {
   if (
     event.code === "KeyF" &&
@@ -541,6 +806,26 @@ function handleKeyDown(event) {
     event.preventDefault();
     toggleRoomFriction();
     return;
+  }
+
+  if (
+    currentLevel === 2 &&
+    !event.repeat &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    !isEditableTarget(event.target)
+  ) {
+    if (event.code === "ShiftLeft" || event.code === "ShiftRight") {
+      event.preventDefault();
+      triggerRapidReposition();
+      return;
+    }
+    if (event.code === "Space" && !isInteractiveControlTarget(event.target)) {
+      event.preventDefault();
+      triggerRapidReposition();
+      return;
+    }
   }
 
   if (
@@ -672,9 +957,30 @@ function showSelectedObject(object) {
     : "Move with WASD or arrows. Inspect vents and rocks, or approach the station to operate it.";
 }
 
+function getCanvasNormalizedPoint(event) {
+  const bounds = canvas.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) {
+    return null;
+  }
+  return {
+    x: Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)),
+    y: Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height)),
+  };
+}
+
 function handleCanvasClick(event) {
-  const object = updatePointerTarget(event);
   canvas.focus({ preventScroll: true });
+
+  if (currentLevel === 2 && event.shiftKey) {
+    const point = getCanvasNormalizedPoint(event);
+    if (point) {
+      triggerRapidReposition(point);
+    }
+    drawScene();
+    return;
+  }
+
+  const object = updatePointerTarget(event);
 
   if (object && object.type === "equipment") {
     if (isNearEquipment()) {
@@ -882,8 +1188,17 @@ function startLevelTwo() {
   currentLevel = 2;
   levelTwoObjectives.hidden = false;
   depthHazardIndicator.hidden = false;
+  repositionIndicator.hidden = false;
+  levelTwoControlHint.hidden = false;
   depthHazardTime = 0;
   depthHazardCooldown = 0;
+  repositionState.active = false;
+  repositionState.elapsed = 0;
+  repositionState.cooldown = 0;
+  repositionState.buffered = 0;
+  repositionState.bufferedTarget = null;
+  repositionState.ringTime = 0;
+  repositionTrail.length = 0;
   startLevelTwoButton.disabled = true;
   startLevelTwoButton.textContent = "LEVEL 2 ACTIVE";
   spectroscopeNodes.fill(false);
@@ -897,7 +1212,9 @@ function startLevelTwo() {
   levelTwoProgress.arrayDispersionGenerated = false;
   levelTwoComplete = false;
   updateDepthHazardIndicator();
+  updateRepositionIndicator();
   updateSpectroscopeControls();
+  canvas.focus({ preventScroll: true });
   drawScene();
   requestGameLoop();
 }
@@ -1228,6 +1545,19 @@ function handleCanvasPointerLeave() {
   canvas.style.cursor = "crosshair";
 }
 
+function handleCanvasContextMenu(event) {
+  if (currentLevel !== 2) {
+    return;
+  }
+  event.preventDefault();
+  canvas.focus({ preventScroll: true });
+  const point = getCanvasNormalizedPoint(event);
+  if (point) {
+    triggerRapidReposition(point);
+  }
+  drawScene();
+}
+
 function drawObjectMarkers(width, height) {
   const visibleIds = new Set([selectedObjectId, hoveredObjectId]);
   interactiveObjects.forEach((object) => {
@@ -1253,6 +1583,69 @@ function drawObjectMarkers(width, height) {
     context.stroke();
     context.restore();
   });
+}
+
+function drawSurgeEffects(width, height) {
+  if (repositionState.ringTime <= 0 && repositionTrail.length === 0 && !repositionState.active) {
+    return;
+  }
+
+  const size = Math.min(width, height) * 0.07;
+
+  if (repositionState.ringTime > 0) {
+    const ringProgress = 1 - repositionState.ringTime / 0.28;
+    const ringRadius = size * (0.65 + ringProgress * 1.9);
+    context.save();
+    context.beginPath();
+    context.arc(
+      repositionState.originX * width,
+      repositionState.originY * height,
+      ringRadius,
+      0,
+      Math.PI * 2,
+    );
+    context.strokeStyle = `rgba(125, 255, 232, ${(1 - ringProgress) * 0.65})`;
+    context.lineWidth = Math.max(1.5, size * 0.08 * (1 - ringProgress * 0.5));
+    context.shadowColor = "#68ffe4";
+    context.shadowBlur = size * 0.4;
+    context.stroke();
+    context.restore();
+  }
+
+  repositionTrail.forEach((node) => {
+    const fade = Math.max(0, 1 - node.age / SURGE_TRAIL_MAX_AGE);
+    context.save();
+    context.translate(node.x * width, node.y * height);
+    context.rotate(node.angle);
+    context.beginPath();
+    context.ellipse(0, 0, size * 0.92, size * 0.34, 0, 0, Math.PI * 2);
+    context.fillStyle = `rgba(104, 255, 229, ${fade * 0.24})`;
+    context.shadowColor = "rgba(92, 255, 228, 0.7)";
+    context.shadowBlur = size * 0.35;
+    context.fill();
+    context.restore();
+  });
+
+  if (repositionState.active) {
+    const x = submersible.x * width;
+    const y = submersible.y * height;
+    const surgeAngle = Math.atan2(repositionState.dirY, repositionState.dirX);
+    context.save();
+    context.translate(x, y);
+    context.rotate(surgeAngle);
+    const jet = context.createLinearGradient(-size * 2.5, 0, -size * 0.5, 0);
+    jet.addColorStop(0, "rgba(104, 255, 234, 0)");
+    jet.addColorStop(0.6, "rgba(116, 255, 234, 0.48)");
+    jet.addColorStop(1, "rgba(222, 255, 248, 0.88)");
+    context.beginPath();
+    context.moveTo(-size * 0.68, -size * 0.24);
+    context.lineTo(-size * 2.5, 0);
+    context.lineTo(-size * 0.68, size * 0.24);
+    context.closePath();
+    context.fillStyle = jet;
+    context.fill();
+    context.restore();
+  }
 }
 
 function drawSubmersible(width, height) {
@@ -1327,6 +1720,7 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 canvas.addEventListener("click", handleCanvasClick);
+canvas.addEventListener("contextmenu", handleCanvasContextMenu);
 canvas.addEventListener("pointermove", handleCanvasPointerMove);
 canvas.addEventListener("pointerleave", handleCanvasPointerLeave);
 equipmentClose.addEventListener("click", () => {

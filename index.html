@@ -17,7 +17,7 @@
       </header>
 
       <section class="viewport" aria-label="Underwater game scene">
-        <canvas id="game-canvas" tabindex="0" aria-label="A navigable hydrothermal vent trench. Use WASD or the arrow keys to move, press F to switch room friction, and approach the spectroscope station. Level 2 contains moving crushing-depth hazards.">
+        <canvas id="game-canvas" tabindex="0" aria-label="A navigable hydrothermal vent trench. Use WASD or the arrow keys to move, press F to switch room friction, and approach the spectroscope station. Level 2 contains moving crushing-depth hazards and Space, Shift, or right-click rapid repositioning.">
           Your browser does not support the HTML canvas.
         </canvas>
         <div class="object-readout" aria-live="polite" aria-atomic="true">
@@ -38,6 +38,18 @@
             <strong>CRUSHING DEPTH</strong>
             <small id="depth-hazard-status">MOVING ZONES · KEEP CLEAR</small>
           </span>
+        </div>
+        <div class="reposition-indicator is-ready" id="reposition-indicator" role="status" aria-live="polite" aria-atomic="true" hidden>
+          <div class="reposition-indicator-row">
+            <span class="reposition-dot" aria-hidden="true"></span>
+            <span>
+              <strong>HYDRO-SURGE</strong>
+              <small id="reposition-status">READY · SPACE / SHIFT / R-CLICK</small>
+            </span>
+          </div>
+          <div class="reposition-charge-track" aria-hidden="true">
+            <span class="reposition-charge-fill" id="reposition-charge-fill"></span>
+          </div>
         </div>
         <aside class="equipment-panel" id="equipment-panel" aria-label="Chamber and ballast controls" hidden>
           <div class="equipment-panel-heading">
@@ -183,6 +195,12 @@
           <span>WASD / ARROWS</span>
           <span class="hint-divider">·</span>
           <span>MOVE</span>
+          <span class="level-two-hint" id="level-two-control-hint" hidden>
+            <span class="hint-divider">·</span>
+            <span>SPACE / SHIFT / R-CLICK</span>
+            <span class="hint-divider">·</span>
+            <span>SURGE</span>
+          </span>
           <span class="hint-divider">·</span>
           <span>CLICK TO INSPECT / OPERATE</span>
         </div>
