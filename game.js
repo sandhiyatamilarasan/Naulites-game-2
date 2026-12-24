@@ -249,6 +249,9 @@ let currentLevel = 1;
 const levelTwoProgress = {
   nodeChainConnected: false,
   arrayDispersionGenerated: false,
+  identifiedElements: new Set(),
+  frictionSwitched: false,
+  surgeUsed: false,
 };
 let levelTwoComplete = false;
 let viewportWidth = 0;
@@ -387,7 +390,9 @@ function triggerRapidReposition(targetPoint = null) {
     age: 0,
   });
 
+  levelTwoProgress.surgeUsed = true;
   updateRepositionIndicator();
+  updateLevelTwoObjectives();
   requestGameLoop();
   return true;
 }
@@ -1120,6 +1125,10 @@ function updateRoomFrictionControls() {
 function toggleRoomFriction() {
   roomFrictionMode = roomFrictionMode === "high-friction" ? "zero-friction" : "high-friction";
   levelProgress.frictionModesUsed.add(roomFrictionMode);
+  if (currentLevel === 2) {
+    levelTwoProgress.frictionSwitched = true;
+    updateLevelTwoObjectives();
+  }
   updateRoomFrictionControls();
   updateLevelObjectives();
   drawScene();
@@ -1157,6 +1166,8 @@ function updateLevelTwoObjectives() {
   const completedObjectives = {
     "node-chain": levelTwoProgress.nodeChainConnected,
     "array-dispersion": levelTwoProgress.arrayDispersionGenerated,
+    "element-locks": levelTwoProgress.identifiedElements.size === elementPatterns.length,
+    "navigation-mastery": levelTwoProgress.frictionSwitched && levelTwoProgress.surgeUsed,
   };
   let completedCount = 0;
   levelTwoObjectiveItems.forEach((item) => {
@@ -1210,10 +1221,17 @@ function startLevelTwo() {
   lastProgressStage = -1;
   levelTwoProgress.nodeChainConnected = false;
   levelTwoProgress.arrayDispersionGenerated = false;
+  levelTwoProgress.identifiedElements.clear();
+  levelTwoProgress.frictionSwitched = false;
+  levelTwoProgress.surgeUsed = false;
+  absorptionSampleIndex = 0;
+  lastAttemptedElementId = null;
   levelTwoComplete = false;
   updateDepthHazardIndicator();
   updateRepositionIndicator();
   updateSpectroscopeControls();
+  updateAbsorptionControls();
+  updateLevelTwoObjectives();
   canvas.focus({ preventScroll: true });
   drawScene();
   requestGameLoop();
@@ -1329,6 +1347,10 @@ function addAbsorptionLines(container, linePositions) {
   });
 }
 
+function getActiveIdentifiedElements() {
+  return currentLevel === 2 ? levelTwoProgress.identifiedElements : levelProgress.identifiedElements;
+}
+
 function updateAbsorptionControls() {
   const sample = elementPatterns[absorptionSampleIndex];
   absorptionSampleLines.replaceChildren();
@@ -1349,7 +1371,7 @@ function updateAbsorptionControls() {
   absorptionFeedback.classList.toggle("is-failure", absorptionFeedbackMessage.startsWith("Incorrect"));
   absorptionFeedback.classList.toggle("is-success", absorptionResolved);
   nextSampleButton.hidden =
-    !absorptionResolved || levelProgress.identifiedElements.size === elementPatterns.length;
+    !absorptionResolved || getActiveIdentifiedElements().size === elementPatterns.length;
 
   elementLockButtons.forEach((button) => {
     const isCorrect = absorptionResolved && button.dataset.elementId === sample.id;
@@ -1375,18 +1397,19 @@ function matchElementLock(button) {
     absorptionFeedbackMessage = "Incorrect lock. Compare the absorption lines and try again.";
   } else {
     absorptionResolved = true;
-    levelProgress.identifiedElements.add(sample.id);
+    getActiveIdentifiedElements().add(sample.id);
     absorptionFeedbackMessage = `Correct lock. ${sample.name} absorption pattern confirmed.`;
   }
   updateAbsorptionControls();
   updateLevelObjectives();
+  updateLevelTwoObjectives();
 }
 
 function advanceAbsorptionSample() {
   if (
     !absorptionResolved ||
     !bandsGenerated ||
-    levelProgress.identifiedElements.size === elementPatterns.length
+    getActiveIdentifiedElements().size === elementPatterns.length
   ) {
     return;
   }
