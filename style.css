@@ -1551,3 +1551,203 @@ h1 {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+
+/* Phase 17: Game HUD & Menu Overlays */
+.game-hud {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid rgb(112 196 184 / 22%);
+  border-radius: 12px;
+  background: rgb(5 23 33 / 82%);
+  backdrop-filter: blur(8px);
+}
+
+.hud-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hud-badge,
+.hud-progress {
+  font-family: "DM Mono", monospace;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+}
+
+.hud-badge {
+  color: #70c4b8;
+  font-weight: 500;
+}
+
+.hud-progress {
+  color: #b4cbcd;
+}
+
+.hud-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hud-btn,
+.menu-btn {
+  font-family: "DM Mono", monospace;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid rgb(112 196 184 / 32%);
+  background: rgb(8 32 45 / 90%);
+  color: #e8f4f2;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, transform 120ms ease;
+}
+
+.hud-btn:hover,
+.menu-btn:hover {
+  background: rgb(17 58 76 / 95%);
+  border-color: rgb(112 196 184 / 65%);
+}
+
+.menu-btn.is-primary {
+  background: #1a6b6a;
+  border-color: #70c4b8;
+  color: #ffffff;
+}
+
+.menu-btn.is-primary:hover {
+  background: #228482;
+}
+
+.menu-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgb(3 17 25 / 84%);
+  backdrop-filter: blur(10px);
+}
+
+.menu-overlay[hidden] {
+  display: none;
+}
+
+.menu-card {
+  width: min(100%, 460px);
+  padding: 28px;
+  border-radius: 16px;
+  border: 1px solid rgb(112 196 184 / 28%);
+  background: linear-gradient(180deg, rgb(8 31 44 / 96%), rgb(4 19 28 / 98%));
+  box-shadow: 0 24px 60px rgb(0 0 0 / 55%);
+}
+
+.menu-card.is-wide {
+  width: min(100%, 640px);
+}
+
+.menu-card h2 {
+  margin: 0 0 10px;
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.menu-subtitle {
+  margin: 0 0 22px;
+  color: #9bb4b6;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.menu-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.menu-actions.is-footer {
+  margin-top: 20px;
+  flex-direction: row;
+  justify-content: flex-end;
+}
+
+.level-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.level-card {
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid rgb(112 196 184 / 22%);
+  background: rgb(5 22 32 / 85%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.level-card-tag {
+  font-family: "DM Mono", monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: #70c4b8;
+}
+
+.level-card h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.level-card p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #9bb4b6;
+  line-height: 1.45;
+  flex: 1;
+}
+
+.instructions-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.instructions-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgb(5 22 32 / 80%);
+  border: 1px solid rgb(112 196 184 / 16%);
+  font-size: 13px;
+  color: #b4cbcd;
+}
+
+.instructions-list strong {
+  color: #e8f4f2;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.instructions-list code {
+  font-family: "DM Mono", monospace;
+  color: #70c4b8;
+  background: rgb(112 196 184 / 12%);
+  padding: 1px 5px;
+  border-radius: 4px;
+}

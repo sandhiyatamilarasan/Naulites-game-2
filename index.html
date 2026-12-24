@@ -16,7 +16,71 @@
         <p class="tagline">A quiet window into the deep.</p>
       </header>
 
+      <nav class="game-hud" id="game-hud" aria-label="Game navigation and status">
+        <div class="hud-status">
+          <span class="hud-badge" id="hud-level-badge">LEVEL 01 · TRENCH</span>
+          <span class="hud-progress" id="hud-objective-summary">0 / 5 OBJECTIVES</span>
+        </div>
+        <div class="hud-actions">
+          <button class="hud-btn" id="hud-menu-btn" type="button">MENU</button>
+          <button class="hud-btn" id="hud-levels-btn" type="button">LEVELS</button>
+          <button class="hud-btn" id="hud-instructions-btn" type="button">INSTRUCTIONS</button>
+        </div>
+      </nav>
+
       <section class="viewport" aria-label="Underwater game scene">
+        <div class="menu-overlay" id="start-screen" role="dialog" aria-modal="true" aria-labelledby="start-title">
+          <div class="menu-card">
+            <p class="eyebrow">ABYSSAL OBSERVATORY · EXPEDITION</p>
+            <h2 id="start-title">Nautilus Spectroscope</h2>
+            <p class="menu-subtitle">Pilot the submersible through hydrothermal trenches, align spectroscope light paths, and unlock abyssal elemental signatures.</p>
+            <div class="menu-actions">
+              <button class="menu-btn is-primary" id="start-game-btn" type="button">START EXPEDITION</button>
+              <button class="menu-btn" id="open-levels-btn" type="button">SELECT LEVEL</button>
+              <button class="menu-btn" id="open-instructions-btn" type="button">INSTRUCTIONS</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="menu-overlay" id="level-select-menu" role="dialog" aria-modal="true" aria-labelledby="level-select-title" hidden>
+          <div class="menu-card is-wide">
+            <p class="eyebrow">EXPEDITION SECTORS</p>
+            <h2 id="level-select-title">Select Level</h2>
+            <div class="level-cards">
+              <article class="level-card">
+                <span class="level-card-tag">SECTOR 01</span>
+                <h3>Hydrothermal Trench</h3>
+                <p>2-node spectroscope alignment, elemental absorption locks, and room friction switching.</p>
+                <button class="menu-btn is-primary" id="select-level-1-btn" type="button">PLAY LEVEL 1</button>
+              </article>
+              <article class="level-card">
+                <span class="level-card-tag">SECTOR 02</span>
+                <h3>The Four-Node Array</h3>
+                <p>4-node light chain, moving crushing-depth gradients, and Hydro-Surge rapid repositioning.</p>
+                <button class="menu-btn is-primary" id="select-level-2-btn" type="button">PLAY LEVEL 2</button>
+              </article>
+            </div>
+            <div class="menu-actions is-footer">
+              <button class="menu-btn" id="close-levels-btn" type="button">BACK</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="menu-overlay" id="instructions-menu" role="dialog" aria-modal="true" aria-labelledby="instructions-title" hidden>
+          <div class="menu-card is-wide">
+            <p class="eyebrow">PILOT BRIEFING</p>
+            <h2 id="instructions-title">Instructions</h2>
+            <ul class="instructions-list">
+              <li><strong>Movement</strong><span>Use <code>WASD</code> or <code>Arrow Keys</code> to pilot the submersible.</span></li>
+              <li><strong>Room Physics</strong><span>Press <code>F</code> to switch between High Friction and Zero Friction.</span></li>
+              <li><strong>Spectroscope</strong><span>Approach the station to activate nodes, generate light bands, and match elemental locks.</span></li>
+              <li><strong>Hydro-Surge (Level 2)</strong><span>Press <code>Space</code>, <code>Shift</code>, or <code>Right-Click</code> to surge clear of Crushing Depth hazards.</span></li>
+            </ul>
+            <div class="menu-actions is-footer">
+              <button class="menu-btn is-primary" id="close-instructions-btn" type="button">BACK</button>
+            </div>
+          </div>
+        </div>
         <canvas id="game-canvas" tabindex="0" aria-label="A navigable hydrothermal vent trench. Use WASD or the arrow keys to move, press F to switch room friction, and approach the spectroscope station. Level 2 contains moving crushing-depth hazards and Space, Shift, or right-click rapid repositioning.">
           Your browser does not support the HTML canvas.
         </canvas>

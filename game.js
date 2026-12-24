@@ -2575,3 +2575,123 @@ function drawEquipmentChamber(x, active, size) {
   context.fillStyle = active ? "#dffff4" : "#547f8b";
   context.fill();
 }
+
+// Phase 17: Game HUD, Start Screen, Instructions & Level Selection
+const hudLevelBadge = document.querySelector("#hud-level-badge");
+const hudObjectiveSummary = document.querySelector("#hud-objective-summary");
+const hudMenuBtn = document.querySelector("#hud-menu-btn");
+const hudLevelsBtn = document.querySelector("#hud-levels-btn");
+const hudInstructionsBtn = document.querySelector("#hud-instructions-btn");
+const startScreen = document.querySelector("#start-screen");
+const levelSelectMenu = document.querySelector("#level-select-menu");
+const instructionsMenu = document.querySelector("#instructions-menu");
+const startGameBtn = document.querySelector("#start-game-btn");
+const openLevelsBtn = document.querySelector("#open-levels-btn");
+const openInstructionsBtn = document.querySelector("#open-instructions-btn");
+const selectLevel1Btn = document.querySelector("#select-level-1-btn");
+const selectLevel2Btn = document.querySelector("#select-level-2-btn");
+const closeLevelsBtn = document.querySelector("#close-levels-btn");
+const closeInstructionsBtn = document.querySelector("#close-instructions-btn");
+
+let returnToStartScreen = true;
+
+function updateHudSummary() {
+  if (!hudLevelBadge || !hudObjectiveSummary) {
+    return;
+  }
+  if (currentLevel === 2) {
+    hudLevelBadge.textContent = "LEVEL 02 · ARRAY";
+    hudObjectiveSummary.textContent = levelTwoObjectiveCount
+      ? `${levelTwoObjectiveCount.textContent.replace(" COMPLETE", "")} OBJECTIVES`
+      : "0 / 4 OBJECTIVES";
+  } else {
+    hudLevelBadge.textContent = "LEVEL 01 · TRENCH";
+    hudObjectiveSummary.textContent = levelObjectiveCount
+      ? `${levelObjectiveCount.textContent.replace(" COMPLETE", "")} OBJECTIVES`
+      : "0 / 5 OBJECTIVES";
+  }
+}
+
+function hideAllMenus() {
+  if (startScreen) startScreen.hidden = true;
+  if (levelSelectMenu) levelSelectMenu.hidden = true;
+  if (instructionsMenu) instructionsMenu.hidden = true;
+  canvas.focus({ preventScroll: true });
+}
+
+function openMenuOverlay(overlay, fromStartScreen = false) {
+  returnToStartScreen = fromStartScreen;
+  if (startScreen) startScreen.hidden = overlay !== startScreen;
+  if (levelSelectMenu) levelSelectMenu.hidden = overlay !== levelSelectMenu;
+  if (instructionsMenu) instructionsMenu.hidden = overlay !== instructionsMenu;
+}
+
+function closeSubMenu() {
+  if (returnToStartScreen) {
+    openMenuOverlay(startScreen, true);
+  } else {
+    hideAllMenus();
+  }
+}
+
+if (startGameBtn) {
+  startGameBtn.addEventListener("click", () => {
+    hideAllMenus();
+    updateHudSummary();
+  });
+}
+
+if (openLevelsBtn) {
+  openLevelsBtn.addEventListener("click", () => openMenuOverlay(levelSelectMenu, true));
+}
+
+if (openInstructionsBtn) {
+  openInstructionsBtn.addEventListener("click", () => openMenuOverlay(instructionsMenu, true));
+}
+
+if (hudMenuBtn) {
+  hudMenuBtn.addEventListener("click", () => openMenuOverlay(startScreen, true));
+}
+
+if (hudLevelsBtn) {
+  hudLevelsBtn.addEventListener("click", () => openMenuOverlay(levelSelectMenu, false));
+}
+
+if (hudInstructionsBtn) {
+  hudInstructionsBtn.addEventListener("click", () => openMenuOverlay(instructionsMenu, false));
+}
+
+if (closeLevelsBtn) {
+  closeLevelsBtn.addEventListener("click", closeSubMenu);
+}
+
+if (closeInstructionsBtn) {
+  closeInstructionsBtn.addEventListener("click", closeSubMenu);
+}
+
+if (selectLevel1Btn) {
+  selectLevel1Btn.addEventListener("click", () => {
+    currentLevel = 1;
+    if (levelTwoObjectives) levelTwoObjectives.hidden = true;
+    if (depthHazardIndicator) depthHazardIndicator.hidden = true;
+    if (repositionIndicator) repositionIndicator.hidden = true;
+    if (levelTwoControlHint) levelTwoControlHint.hidden = true;
+    hideAllMenus();
+    updateSpectroscopeControls();
+    updateHudSummary();
+    drawScene();
+    requestGameLoop();
+  });
+}
+
+if (selectLevel2Btn) {
+  selectLevel2Btn.addEventListener("click", () => {
+    levelComplete = true;
+    currentLevel = 1;
+    startLevelTwo();
+    hideAllMenus();
+    updateHudSummary();
+  });
+}
+
+updateHudSummary();
