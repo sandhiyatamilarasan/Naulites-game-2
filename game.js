@@ -2678,6 +2678,8 @@ if (selectLevel1Btn) {
     if (levelTwoControlHint) levelTwoControlHint.hidden = true;
     hideAllMenus();
     updateSpectroscopeControls();
+    updateAbsorptionControls();
+    updateLevelObjectives();
     updateHudSummary();
     drawScene();
     requestGameLoop();
@@ -2813,6 +2815,10 @@ function restartCurrentLevel() {
     lightEmissionActive = false;
     bandsGenerated = false;
     absorptionResolved = false;
+    absorptionSampleIndex = 0;
+    lastAttemptedElementId = null;
+    levelProgress.nodesConnected = false;
+    levelProgress.lightBandsGenerated = false;
     levelProgress.identifiedElements.clear();
     updateSpectroscopeControls();
     updateAbsorptionControls();
