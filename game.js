@@ -2695,3 +2695,193 @@ if (selectLevel2Btn) {
 }
 
 updateHudSummary();
+
+// Phase 18: Win/Lose Screens, Scoring, Sound Effects & Instant Restart
+const hudScore = document.querySelector("#hud-score");
+const hudHull = document.querySelector("#hud-hull");
+const hudRestartBtn = document.querySelector("#hud-restart-btn");
+const winScreen = document.querySelector("#win-screen");
+const loseScreen = document.querySelector("#lose-screen");
+const winScoreDisplay = document.querySelector("#win-score");
+const loseScoreDisplay = document.querySelector("#lose-score");
+const winRestartBtn = document.querySelector("#win-restart-btn");
+const winMenuBtn = document.querySelector("#win-menu-btn");
+const loseRestartBtn = document.querySelector("#lose-restart-btn");
+const loseMenuBtn = document.querySelector("#lose-menu-btn");
+
+let gameScore = 0;
+let hullIntegrity = 100;
+let audioCtx = null;
+
+function playSound(type) {
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    if (!audioCtx) audioCtx = new AudioContextClass();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    const now = audioCtx.currentTime;
+
+    if (type === "surge") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.16);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.start(now);
+      osc.stop(now + 0.18);
+    } else if (type === "lock") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.setValueAtTime(660, now + 0.08);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.start(now);
+      osc.stop(now + 0.22);
+    } else if (type === "hazard") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(55, now + 0.24);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    } else if (type === "win") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.setValueAtTime(554, now + 0.1);
+      osc.frequency.setValueAtTime(659, now + 0.2);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      osc.start(now);
+      osc.stop(now + 0.45);
+    } else if (type === "lose") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(200, now);
+      osc.frequency.exponentialRampToValueAtTime(60, now + 0.4);
+      gain.gain.setValueAtTime(0.15, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+      osc.start(now);
+      osc.stop(now + 0.42);
+    }
+  } catch {
+    // Ignore audio errors if blocked by browser autoplay policy
+  }
+}
+
+function updateScoreAndHullHud() {
+  if (hudScore) hudScore.textContent = `SCORE ${gameScore}`;
+  if (hudHull) hudHull.textContent = `HULL ${Math.max(0, hullIntegrity)}%`;
+}
+
+function addScore(points) {
+  gameScore += points;
+  updateScoreAndHullHud();
+}
+
+function triggerWinScreen() {
+  playSound("win");
+  if (winScoreDisplay) winScoreDisplay.textContent = `FINAL SCORE: ${gameScore}`;
+  if (winScreen) winScreen.hidden = false;
+}
+
+function triggerLoseScreen() {
+  playSound("lose");
+  if (loseScoreDisplay) loseScoreDisplay.textContent = `FINAL SCORE: ${gameScore}`;
+  if (loseScreen) loseScreen.hidden = false;
+}
+
+function restartCurrentLevel() {
+  if (winScreen) winScreen.hidden = true;
+  if (loseScreen) loseScreen.hidden = true;
+  hullIntegrity = 100;
+  gameScore = 0;
+  updateScoreAndHullHud();
+
+  if (currentLevel === 2) {
+    levelComplete = true;
+    currentLevel = 1;
+    startLevelTwo();
+  } else {
+    currentLevel = 1;
+    levelComplete = false;
+    spectroscopeNodes.fill(false);
+    lightEmissionActive = false;
+    bandsGenerated = false;
+    absorptionResolved = false;
+    levelProgress.identifiedElements.clear();
+    updateSpectroscopeControls();
+    updateAbsorptionControls();
+    updateLevelObjectives();
+  }
+  hideAllMenus();
+  updateHudSummary();
+  drawScene();
+  requestGameLoop();
+}
+
+if (hudRestartBtn) hudRestartBtn.addEventListener("click", restartCurrentLevel);
+if (winRestartBtn) winRestartBtn.addEventListener("click", restartCurrentLevel);
+if (loseRestartBtn) loseRestartBtn.addEventListener("click", restartCurrentLevel);
+
+if (winMenuBtn) {
+  winMenuBtn.addEventListener("click", () => {
+    if (winScreen) winScreen.hidden = true;
+    openMenuOverlay(startScreen, true);
+  });
+}
+
+if (loseMenuBtn) {
+  loseMenuBtn.addEventListener("click", () => {
+    if (loseScreen) loseScreen.hidden = true;
+    openMenuOverlay(startScreen, true);
+  });
+}
+
+const originalShowDepthHazardCollision = showDepthHazardCollision;
+showDepthHazardCollision = function (hazard) {
+  originalShowDepthHazardCollision(hazard);
+  playSound("hazard");
+  hullIntegrity = Math.max(0, hullIntegrity - 35);
+  updateScoreAndHullHud();
+  if (hullIntegrity <= 0) {
+    triggerLoseScreen();
+  }
+};
+
+const originalTriggerRapidReposition = triggerRapidReposition;
+triggerRapidReposition = function (targetPoint = null) {
+  const triggered = originalTriggerRapidReposition(targetPoint);
+  if (triggered) {
+    playSound("surge");
+    addScore(75);
+  }
+  return triggered;
+};
+
+const originalMatchElementLock = matchElementLock;
+matchElementLock = function (button) {
+  const wasResolved = absorptionResolved;
+  originalMatchElementLock(button);
+  if (!wasResolved && absorptionResolved) {
+    playSound("lock");
+    addScore(250);
+  }
+};
+
+const originalUpdateLevelTwoObjectives = updateLevelTwoObjectives;
+updateLevelTwoObjectives = function () {
+  const wasComplete = levelTwoComplete;
+  originalUpdateLevelTwoObjectives();
+  updateHudSummary();
+  if (!wasComplete && levelTwoComplete) {
+    addScore(1000);
+    triggerWinScreen();
+  }
+};
+
+updateScoreAndHullHud();

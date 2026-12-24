@@ -20,8 +20,11 @@
         <div class="hud-status">
           <span class="hud-badge" id="hud-level-badge">LEVEL 01 · TRENCH</span>
           <span class="hud-progress" id="hud-objective-summary">0 / 5 OBJECTIVES</span>
+          <span class="hud-progress" id="hud-score">SCORE 0</span>
+          <span class="hud-progress" id="hud-hull">HULL 100%</span>
         </div>
         <div class="hud-actions">
+          <button class="hud-btn" id="hud-restart-btn" type="button">RESTART</button>
           <button class="hud-btn" id="hud-menu-btn" type="button">MENU</button>
           <button class="hud-btn" id="hud-levels-btn" type="button">LEVELS</button>
           <button class="hud-btn" id="hud-instructions-btn" type="button">INSTRUCTIONS</button>
@@ -78,6 +81,32 @@
             </ul>
             <div class="menu-actions is-footer">
               <button class="menu-btn is-primary" id="close-instructions-btn" type="button">BACK</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="menu-overlay" id="win-screen" role="dialog" aria-modal="true" aria-labelledby="win-title" hidden>
+          <div class="menu-card">
+            <p class="eyebrow">MISSION ACCOMPLISHED</p>
+            <h2 id="win-title">Expedition Complete</h2>
+            <p class="menu-subtitle">All spectroscope arrays, elemental locks, and depth gradients have been mastered.</p>
+            <p class="hud-badge" id="win-score">FINAL SCORE: 0</p>
+            <div class="menu-actions">
+              <button class="menu-btn is-primary" id="win-restart-btn" type="button">PLAY AGAIN</button>
+              <button class="menu-btn" id="win-menu-btn" type="button">MAIN MENU</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="menu-overlay" id="lose-screen" role="dialog" aria-modal="true" aria-labelledby="lose-title" hidden>
+          <div class="menu-card">
+            <p class="eyebrow">CRITICAL FAILURE</p>
+            <h2 id="lose-title">Hull Breached</h2>
+            <p class="menu-subtitle">Crushing depth gradients overwhelmed the submersible hull. Use Hydro-Surge to evade hazards.</p>
+            <p class="hud-badge" id="lose-score">FINAL SCORE: 0</p>
+            <div class="menu-actions">
+              <button class="menu-btn is-primary" id="lose-restart-btn" type="button">INSTANT RESTART</button>
+              <button class="menu-btn" id="lose-menu-btn" type="button">MAIN MENU</button>
             </div>
           </div>
         </div>
